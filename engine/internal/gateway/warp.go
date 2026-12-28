@@ -228,8 +228,10 @@ func warpFailReason(err error) string {
 // doWARPAttempt sends one prepared request through an acquired WARP exit,
 // feeds the outcome back into the pool, and returns the response with a body
 // that releases the exit when closed. The egress label is returned for
-// telemetry ("warp:<public address>").
-func (g *Gateway) doWARPAttempt(ctx context.Context, req *http.Request, baseURL, model string, firstEventTimeout time.Duration) (*http.Response, string, error) {
+// telemetry ("warp:<public address>"). reportStatus is false for cosmetic
+// requests (session titles) whose 403/429 is answered locally: they must not
+// penalize an exit the real conversation traffic can still use.
+func (g *Gateway) doWARPAttempt(ctx context.Context, req *http.Request, baseURL, model string, firstEventTimeout time.Duration, reportStatus bool) (*http.Response, string, error) {
 	lease, err := g.warp.Acquire(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -279,7 +281,7 @@ func (g *Gateway) doWARPAttempt(ctx context.Context, req *http.Request, baseURL,
 		owned.close()
 		return nil, label, err
 	}
-	if !diagnostic {
+	if !diagnostic && reportStatus {
 		var body []byte
 		if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
 			body = peekResponseBody(resp)
@@ -383,7 +385,7 @@ func (g *Gateway) doWarpAnonymousUpstream(ctx context.Context, route models.Rout
 			}
 			setRequestCredential(ctx, config.TierZen, "anonymous", "anonymous", true, nil)
 			started := time.Now()
-			resp, egress, err := g.doWARPAttempt(ctx, req, baseURL, route.ID, firstEventTimeout)
+			resp, egress, err := g.doWARPAttempt(ctx, req, baseURL, route.ID, firstEventTimeout, !isTitle)
 			duration := time.Since(started)
 			lastResponse = replaceRetryResponse(lastResponse, resp)
 			if ctx.Err() != nil {
