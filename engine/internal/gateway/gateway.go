@@ -26,16 +26,16 @@ import (
 	"sync"
 	"time"
 
-	"github.com/vold-dev/openvold/engine/internal/config"
-	"github.com/vold-dev/openvold/engine/internal/httpx"
-	"github.com/vold-dev/openvold/engine/internal/identity"
-	"github.com/vold-dev/openvold/engine/internal/jsonutil"
-	"github.com/vold-dev/openvold/engine/internal/models"
-	"github.com/vold-dev/openvold/engine/internal/oauth"
-	wire "github.com/vold-dev/openvold/engine/internal/protocol"
-	"github.com/vold-dev/openvold/engine/internal/rotation"
-	"github.com/vold-dev/openvold/engine/internal/telemetry"
-	"github.com/vold-dev/openvold/engine/internal/warp"
+	"github.com/openvold-official/openvold/engine/internal/config"
+	"github.com/openvold-official/openvold/engine/internal/httpx"
+	"github.com/openvold-official/openvold/engine/internal/identity"
+	"github.com/openvold-official/openvold/engine/internal/jsonutil"
+	"github.com/openvold-official/openvold/engine/internal/models"
+	"github.com/openvold-official/openvold/engine/internal/oauth"
+	wire "github.com/openvold-official/openvold/engine/internal/protocol"
+	"github.com/openvold-official/openvold/engine/internal/rotation"
+	"github.com/openvold-official/openvold/engine/internal/telemetry"
+	"github.com/openvold-official/openvold/engine/internal/warp"
 )
 
 const maxRequestBody = 32 << 20

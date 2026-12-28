@@ -5,12 +5,12 @@ import (
 	"slices"
 	"time"
 
-	"github.com/vold-dev/openvold/engine/internal/buildinfo"
-	"github.com/vold-dev/openvold/engine/internal/config"
-	"github.com/vold-dev/openvold/engine/internal/httpx"
-	modelcatalog "github.com/vold-dev/openvold/engine/internal/models"
-	"github.com/vold-dev/openvold/engine/internal/oauth"
-	wire "github.com/vold-dev/openvold/engine/internal/protocol"
+	"github.com/openvold-official/openvold/engine/internal/buildinfo"
+	"github.com/openvold-official/openvold/engine/internal/config"
+	"github.com/openvold-official/openvold/engine/internal/httpx"
+	modelcatalog "github.com/openvold-official/openvold/engine/internal/models"
+	"github.com/openvold-official/openvold/engine/internal/oauth"
+	wire "github.com/openvold-official/openvold/engine/internal/protocol"
 )
 
 type healthResponse struct {
@@ -165,7 +165,7 @@ func (g *Gateway) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		Ready:   ready,
 		Version: buildinfo.Version,
 		Author:  "vold-dev",
-		Repo:    "https://github.com",
+		Repo:    "https://github.com/openvold-official/openvold",
 		Models: healthModels{
 			Status:            modelStatus,
 			Total:             models.Total,

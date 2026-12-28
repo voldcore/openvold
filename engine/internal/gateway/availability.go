@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/vold-dev/openvold/engine/internal/models"
+	"github.com/openvold-official/openvold/engine/internal/models"
 )
 
 // AvailabilitySnapshot returns the availability state of every free model in

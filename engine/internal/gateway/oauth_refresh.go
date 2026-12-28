@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/vold-dev/openvold/engine/internal/config"
-	"github.com/vold-dev/openvold/engine/internal/oauth"
+	"github.com/openvold-official/openvold/engine/internal/config"
+	"github.com/openvold-official/openvold/engine/internal/oauth"
 )
 
 type oauthRefresh struct {

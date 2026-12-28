@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/vold-dev/openvold/engine/internal/protocol"
+	"github.com/openvold-official/openvold/engine/internal/protocol"
 )
 
 // metricBucket holds the request metrics of one minute. Metrics keeps 60 of

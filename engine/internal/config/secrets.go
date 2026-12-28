@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/vold-dev/openvold/engine/internal/oauth"
+	"github.com/openvold-official/openvold/engine/internal/oauth"
 )
 
 // MaskValue hides a secret for display: "••••" followed by its last five

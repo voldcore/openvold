@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/vold-dev/openvold/engine/internal/config"
+	"github.com/openvold-official/openvold/engine/internal/config"
 )
 
 // Attempt is one upstream attempt of a rotation request, kept for the WebUI.

@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/vold-dev/openvold/engine/internal/jsonutil"
+	"github.com/openvold-official/openvold/engine/internal/jsonutil"
 )
 
 // messageIDPattern matches a user message id minted by the official client's

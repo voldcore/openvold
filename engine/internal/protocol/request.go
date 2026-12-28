@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/vold-dev/openvold/engine/internal/jsonutil"
+	"github.com/openvold-official/openvold/engine/internal/jsonutil"
 )
 
 // PrepareRequest is the single request preparation path for both

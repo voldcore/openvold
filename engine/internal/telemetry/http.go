@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vold-dev/openvold/engine/internal/protocol"
+	"github.com/openvold-official/openvold/engine/internal/protocol"
 )
 
 // RequestMeta is the request-local trace that Middleware attaches to a request

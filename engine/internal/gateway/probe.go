@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vold-dev/openvold/engine/internal/config"
-	"github.com/vold-dev/openvold/engine/internal/identity"
-	"github.com/vold-dev/openvold/engine/internal/jsonutil"
-	"github.com/vold-dev/openvold/engine/internal/models"
-	wire "github.com/vold-dev/openvold/engine/internal/protocol"
+	"github.com/openvold-official/openvold/engine/internal/config"
+	"github.com/openvold-official/openvold/engine/internal/identity"
+	"github.com/openvold-official/openvold/engine/internal/jsonutil"
+	"github.com/openvold-official/openvold/engine/internal/models"
+	wire "github.com/openvold-official/openvold/engine/internal/protocol"
 )
 
 // probeResult is the outcome of a free-model probe: whether it succeeded and

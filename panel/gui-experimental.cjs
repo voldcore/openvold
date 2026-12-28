@@ -224,7 +224,7 @@ function createPanel(options, ctxSignal) {
       var base = "openvold · " + (stateLabel || (state.loaded ? "Нет связи" : "Подключение…"));
       base += "\nНет связи с control API: " + cfg.controlUrl;
       if (state.error) base += "\n" + state.error;
-      base += "\nby vold-dev — https://github.com";
+      base += "\nby vold-dev — https://github.com/openvold-official/openvold";
       return base;
     }
     var status = state.status || {};
@@ -244,7 +244,7 @@ function createPanel(options, ctxSignal) {
     if (status.cooldown_seconds > 0) lines.push("Cooldown: " + Math.ceil(status.cooldown_seconds) + " с");
     if (state.error) lines.push("Ошибка действия: " + state.error);
     if (status.version) lines.push("Версия: " + status.version);
-    lines.push("by vold-dev — https://github.com");
+    lines.push("by vold-dev — https://github.com/openvold-official/openvold");
     return lines.join("\n");
   }
 

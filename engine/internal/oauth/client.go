@@ -12,8 +12,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/vold-dev/openvold/engine/internal/httpx"
-	"github.com/vold-dev/openvold/engine/internal/protocol"
+	"github.com/openvold-official/openvold/engine/internal/httpx"
+	"github.com/openvold-official/openvold/engine/internal/protocol"
 )
 
 const (

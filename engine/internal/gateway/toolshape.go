@@ -6,8 +6,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/vold-dev/openvold/engine/internal/jsonutil"
-	wire "github.com/vold-dev/openvold/engine/internal/protocol"
+	"github.com/openvold-official/openvold/engine/internal/jsonutil"
+	wire "github.com/openvold-official/openvold/engine/internal/protocol"
 )
 
 // The free tier only accepts agent-shaped traffic, and each lane validates the

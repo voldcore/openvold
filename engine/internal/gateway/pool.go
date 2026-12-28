@@ -18,8 +18,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/vold-dev/openvold/engine/internal/config"
-	"github.com/vold-dev/openvold/engine/internal/httpx"
+	"github.com/openvold-official/openvold/engine/internal/config"
+	"github.com/openvold-official/openvold/engine/internal/httpx"
 )
 
 // proxyTransport is one configured proxy route, or "direct", with its own HTTP

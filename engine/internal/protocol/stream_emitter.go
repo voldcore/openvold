@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vold-dev/openvold/engine/internal/identity"
-	"github.com/vold-dev/openvold/engine/internal/jsonutil"
+	"github.com/openvold-official/openvold/engine/internal/identity"
+	"github.com/openvold-official/openvold/engine/internal/jsonutil"
 )
 
 // bridgeStreamTool accumulates one tool call while a stream is encoded. Key is

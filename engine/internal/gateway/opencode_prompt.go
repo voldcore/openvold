@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vold-dev/openvold/engine/internal/config"
-	wire "github.com/vold-dev/openvold/engine/internal/protocol"
+	"github.com/openvold-official/openvold/engine/internal/config"
+	wire "github.com/openvold-official/openvold/engine/internal/protocol"
 )
 
 // The free tier accepts only agent-shaped requests, and its abuse checks expect

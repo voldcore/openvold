@@ -11,14 +11,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vold-dev/openvold/engine/internal/config"
-	"github.com/vold-dev/openvold/engine/internal/identity"
-	"github.com/vold-dev/openvold/engine/internal/jsonutil"
-	"github.com/vold-dev/openvold/engine/internal/models"
-	"github.com/vold-dev/openvold/engine/internal/oauth"
-	wire "github.com/vold-dev/openvold/engine/internal/protocol"
-	"github.com/vold-dev/openvold/engine/internal/rotation"
-	"github.com/vold-dev/openvold/engine/internal/telemetry"
+	"github.com/openvold-official/openvold/engine/internal/config"
+	"github.com/openvold-official/openvold/engine/internal/identity"
+	"github.com/openvold-official/openvold/engine/internal/jsonutil"
+	"github.com/openvold-official/openvold/engine/internal/models"
+	"github.com/openvold-official/openvold/engine/internal/oauth"
+	wire "github.com/openvold-official/openvold/engine/internal/protocol"
+	"github.com/openvold-official/openvold/engine/internal/rotation"
+	"github.com/openvold-official/openvold/engine/internal/telemetry"
 )
 
 // syncRotation tells the rotation manager which catalog models the Go tier can

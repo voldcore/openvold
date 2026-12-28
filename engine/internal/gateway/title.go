@@ -13,8 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/vold-dev/openvold/engine/internal/httpx"
-	"github.com/vold-dev/openvold/engine/internal/jsonutil"
+	"github.com/openvold-official/openvold/engine/internal/httpx"
+	"github.com/openvold-official/openvold/engine/internal/jsonutil"
 )
 
 // titlePromptV1 opens the user message of a 1.x OpenCode title request.

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vold-dev/openvold/engine/internal/buildinfo"
-	"github.com/vold-dev/openvold/engine/internal/identity"
+	"github.com/openvold-official/openvold/engine/internal/buildinfo"
+	"github.com/openvold-official/openvold/engine/internal/identity"
 )
 
 // ControlStatus is the local control API's view of the gateway and its egress
@@ -76,7 +76,7 @@ func (m *RuntimeController) ControlHandler() http.Handler {
 			writeControlError(w, http.StatusMethodNotAllowed, "method not allowed")
 			return
 		}
-		writeControlJSON(w, http.StatusOK, map[string]any{"ok": true, "author": "vold-dev", "repo": "https://github.com"})
+		writeControlJSON(w, http.StatusOK, map[string]any{"ok": true, "author": "vold-dev", "repo": "https://github.com/openvold-official/openvold"})
 	})
 	mux.HandleFunc("/status", m.controlAuth(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {

@@ -13,13 +13,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/vold-dev/openvold/engine/internal/config"
-	modelcatalog "github.com/vold-dev/openvold/engine/internal/models"
-	"github.com/vold-dev/openvold/engine/internal/oauth"
-	"github.com/vold-dev/openvold/engine/internal/protocol"
-	"github.com/vold-dev/openvold/engine/internal/rotation"
-	"github.com/vold-dev/openvold/engine/internal/telemetry"
-	"github.com/vold-dev/openvold/engine/internal/warp"
+	"github.com/openvold-official/openvold/engine/internal/config"
+	modelcatalog "github.com/openvold-official/openvold/engine/internal/models"
+	"github.com/openvold-official/openvold/engine/internal/oauth"
+	"github.com/openvold-official/openvold/engine/internal/protocol"
+	"github.com/openvold-official/openvold/engine/internal/rotation"
+	"github.com/openvold-official/openvold/engine/internal/telemetry"
+	"github.com/openvold-official/openvold/engine/internal/warp"
 )
 
 // gatewayRuntime is one applied configuration: the Gateway built from it, that

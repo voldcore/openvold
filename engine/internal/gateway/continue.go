@@ -11,11 +11,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/vold-dev/openvold/engine/internal/config"
-	"github.com/vold-dev/openvold/engine/internal/identity"
-	"github.com/vold-dev/openvold/engine/internal/models"
-	wire "github.com/vold-dev/openvold/engine/internal/protocol"
-	"github.com/vold-dev/openvold/engine/internal/telemetry"
+	"github.com/openvold-official/openvold/engine/internal/config"
+	"github.com/openvold-official/openvold/engine/internal/identity"
+	"github.com/openvold-official/openvold/engine/internal/models"
+	wire "github.com/openvold-official/openvold/engine/internal/protocol"
+	"github.com/openvold-official/openvold/engine/internal/telemetry"
 )
 
 const maxContinuationPartialBytes = 512 << 10

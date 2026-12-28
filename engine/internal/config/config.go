@@ -15,10 +15,10 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/vold-dev/openvold/engine/internal/jsonutil"
-	"github.com/vold-dev/openvold/engine/internal/oauth"
-	wire "github.com/vold-dev/openvold/engine/internal/protocol"
-	"github.com/vold-dev/openvold/engine/internal/warp"
+	"github.com/openvold-official/openvold/engine/internal/jsonutil"
+	"github.com/openvold-official/openvold/engine/internal/oauth"
+	wire "github.com/openvold-official/openvold/engine/internal/protocol"
+	"github.com/openvold-official/openvold/engine/internal/warp"
 )
 
 // Config is the service configuration stored in config.json.

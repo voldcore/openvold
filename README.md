@@ -31,7 +31,7 @@ OpenVold — форк [jasonxu114514/opencode2api](https://github.com/jasonxu114
 ### Одной командой
 
 ```powershell
-irm https://raw.githubusercontent.com/vold-dev/openvold/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/openvold-official/openvold/main/install.ps1 | iex
 ```
 
 Скачивает последний релиз с GitHub, проверяет SHA-256, ставит шлюз и панель, прописывает автозапуск и провайдера `openvold` с живым списком моделей, перезапускает OpenCode Desktop. Команда работает после публикации репозитория и релиза `v1.0.0`.
@@ -41,12 +41,12 @@ irm https://raw.githubusercontent.com/vold-dev/openvold/main/install.ps1 | iex
 Вставьте в чат OpenCode одним сообщением:
 
 ```text
-Установи openvold на этот ПК: выполни в PowerShell `irm https://raw.githubusercontent.com/vold-dev/openvold/main/install.ps1 | iex`, дождись перезапуска OpenCode Desktop и проверь, что панель openvold появилась справа от поля ввода.
+Установи openvold на этот ПК: выполни в PowerShell `irm https://raw.githubusercontent.com/openvold-official/openvold/main/install.ps1 | iex`, дождись перезапуска OpenCode Desktop и проверь, что панель openvold появилась справа от поля ввода.
 ```
 
 ### Из релиза вручную
 
-1. Скачайте `openvold_windows_amd64.zip` и `openvold_windows_amd64.zip.sha256` со страницы [Releases](https://github.com/vold-dev/openvold/releases/latest).
+1. Скачайте `openvold_windows_amd64.zip` и `openvold_windows_amd64.zip.sha256` со страницы [Releases](https://github.com/openvold-official/openvold/releases/latest).
 2. Сверьте хеш: `Get-FileHash .\openvold_windows_amd64.zip -Algorithm SHA256`.
 3. Распакуйте архив и запустите в PowerShell:
 
@@ -93,7 +93,7 @@ irm https://raw.githubusercontent.com/vold-dev/openvold/main/install.ps1 | iex
 
 | Метод | Путь | Описание |
 | --- | --- | --- |
-| `GET` | `/healthz` | `{"ok":true,"author":"vold-dev","repo":"https://github.com"}` без авторизации. |
+| `GET` | `/healthz` | `{"ok":true,"author":"vold-dev","repo":"https://github.com/openvold-official/openvold"}` без авторизации. |
 | `GET` | `/status` | Состояние: `ready`, `auto`, `rotating`, `epoch`, `warp`, `egress`, счётчики ротаций, `last_rotate`, `last_reason`, `last_error`, `cooldown_seconds`. |
 | `POST` | `/rotate` | Ручная ротация WARP-выхода. `503`, если WARP выключен. |
 | `POST` | `/auto` | Тело `{"enabled": true|false}` (или `?enabled=true`). Включает/выключает «Авто». |
@@ -172,7 +172,7 @@ uninstall.ps1           удаление
 
 ## Автор
 
-**vold-dev** — https://github.com
+**vold-dev** — https://github.com/openvold-official/openvold
 
 ## Лицензия
 
