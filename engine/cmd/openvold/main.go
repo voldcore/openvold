@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -24,11 +25,16 @@ var version = "dev"
 // main loads the configuration, starts the gateway runtime with the inference
 // API and loopback control API, and shuts them down on SIGINT or SIGTERM.
 func main() {
-	buildinfo.Version = version
 	configPath := flag.String("config", "config.json", "path to config.json")
 	listen := flag.String("listen", "", "override the configured API listen address")
 	controlListen := flag.String("control", "127.0.0.1:18081", "control API listen address")
+	showVersion := flag.Bool("version", false, "print version information and exit")
 	flag.Parse()
+	buildinfo.Version = version
+	if *showVersion {
+		fmt.Printf("{\"version\":%q,\"author\":\"vold-dev\",\"repo\":\"https://github.com\"}\n", version)
+		return
+	}
 
 	cfg, err := config.Load(*configPath)
 	if err != nil {

@@ -8,8 +8,10 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/vold-dev/openvold/engine/internal/config"
@@ -46,10 +48,23 @@ func (g *Gateway) warpUsesBun(baseURL, model string) bool {
 	return g.catalog.IsFreeModel(model) && (models.IsV1Upstream(baseURL) || strings.HasSuffix(lane, "/inference"))
 }
 
-// warpLease is one acquired WARP exit together with the HTTP clients that dial
-// through it. Every client is per-attempt: the exit is released as soon as the
-// response body is closed, so pooled connections must be closed at the same
-// time.
+type warpClientSet struct {
+	regular *http.Client
+	bun     *http.Client
+}
+
+func (s *warpClientSet) closeIdle() {
+	if s == nil {
+		return
+	}
+	if s.regular != nil {
+		s.regular.CloseIdleConnections()
+	}
+	if s.bun != nil {
+		s.bun.CloseIdleConnections()
+	}
+}
+
 type warpLease struct {
 	lease   *warp.Lease
 	pool    *warp.Pool
@@ -59,7 +74,7 @@ type warpLease struct {
 	once    sync.Once
 }
 
-func (g *Gateway) newWarpLease(lease *warp.Lease, useBun bool) (*warpLease, error) {
+func (g *Gateway) buildWarpClientSet(lease *warp.Lease) (*warpClientSet, error) {
 	perf := g.cfg.Performance
 	dial := func(ctx context.Context, _, address string) (net.Conn, error) {
 		return lease.DialContext(ctx, lease.DialNetwork(), address)
@@ -68,11 +83,6 @@ func (g *Gateway) newWarpLease(lease *warp.Lease, useBun bool) (*warpLease, erro
 	transport.Proxy = nil
 	transport.DialContext = dial
 	transport.ForceAttemptHTTP2 = false
-	// A clone of DefaultTransport made after its first dial inherits the
-	// configured HTTP/2 ALPN and TLSNextProto map, so the transport negotiates
-	// h2 and then hands SETTINGS frames to the HTTP/1.x reader ("malformed HTTP
-	// response"). Every WARP attempt must speak HTTP/1.1 over a fresh tunnel,
-	// so pin the ALPN and disable the h2 wiring explicitly.
 	transport.TLSNextProto = make(map[string]func(authority string, c *tls.Conn) http.RoundTripper)
 	if transport.TLSClientConfig == nil {
 		transport.TLSClientConfig = &tls.Config{NextProtos: []string{"http/1.1"}}
@@ -97,11 +107,62 @@ func (g *Gateway) newWarpLease(lease *warp.Lease, useBun bool) (*warpLease, erro
 		return nil, err
 	}
 	rejectRedirect := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &warpClientSet{
+		regular: &http.Client{Transport: transport, CheckRedirect: rejectRedirect},
+		bun:     &http.Client{Transport: bun, CheckRedirect: rejectRedirect},
+	}, nil
+}
+
+func (g *Gateway) warpClientSet(lease *warp.Lease) (*warpClientSet, error) {
+	if lease == nil {
+		return nil, errors.New("WARP lease is nil")
+	}
+	key := lease.ExitID()
+	if key == "" {
+		return g.buildWarpClientSet(lease)
+	}
+	g.warpClientsMu.Lock()
+	existing := g.warpClients[key]
+	g.warpClientsMu.Unlock()
+	if existing != nil {
+		return existing, nil
+	}
+	built, err := g.buildWarpClientSet(lease)
+	if err != nil {
+		return nil, err
+	}
+	g.warpClientsMu.Lock()
+	if existing = g.warpClients[key]; existing != nil {
+		g.warpClientsMu.Unlock()
+		built.closeIdle()
+		return existing, nil
+	}
+	if g.warpClients == nil {
+		g.warpClients = make(map[string]*warpClientSet)
+	}
+	g.warpClients[key] = built
+	g.warpClientsMu.Unlock()
+	return built, nil
+}
+
+func (g *Gateway) evictWarpClient(id string) {
+	g.warpClientsMu.Lock()
+	set := g.warpClients[id]
+	delete(g.warpClients, id)
+	g.warpClientsMu.Unlock()
+	set.closeIdle()
+}
+
+func (g *Gateway) newWarpLease(lease *warp.Lease, useBun bool) (*warpLease, error) {
+	set, err := g.warpClientSet(lease)
+	if err != nil {
+		return nil, err
+	}
 	return &warpLease{
 		lease:   lease,
 		pool:    g.warp,
-		regular: &http.Client{Transport: transport, CheckRedirect: rejectRedirect},
-		bun:     &http.Client{Transport: bun, CheckRedirect: rejectRedirect},
+		regular: set.regular,
+		bun:     set.bun,
 		useBun:  useBun,
 	}, nil
 }
@@ -118,8 +179,6 @@ func (l *warpLease) close() {
 		return
 	}
 	l.once.Do(func() {
-		l.bun.CloseIdleConnections()
-		l.regular.CloseIdleConnections()
 		l.lease.Release()
 	})
 }
@@ -131,14 +190,19 @@ type warpBody struct {
 	io.ReadCloser
 	lease      *warpLease
 	diagnostic bool
+	quiet      atomic.Bool
 }
 
 func (b *warpBody) Read(data []byte) (int, error) {
 	n, err := b.ReadCloser.Read(data)
-	if err != nil && err != io.EOF && !b.diagnostic && !errors.Is(err, context.Canceled) {
+	if err != nil && err != io.EOF && !b.diagnostic && !b.quiet.Load() && !errors.Is(err, context.Canceled) {
 		b.lease.pool.Fail(b.lease.lease, "stream read error")
 	}
 	return n, err
+}
+
+func (b *warpBody) BeginDrain() {
+	b.quiet.Store(true)
 }
 
 func (b *warpBody) Close() error {
@@ -181,7 +245,33 @@ func (g *Gateway) doWARPAttempt(ctx context.Context, req *http.Request, baseURL,
 	label := "warp:" + lease.EgressKey()
 	setWarpEgress(ctx, label)
 	diagnostic := isDiagnosticRequest(ctx)
-	resp, err := doInferenceAttempt(owned.client(), req, firstEventTimeout, g.attemptTimeout)
+	started := time.Now()
+	var connSetup time.Duration
+	var firstByte atomic.Int64
+	trace := &httptrace.ClientTrace{
+		GotConn: func(info httptrace.GotConnInfo) {
+			if !info.Reused {
+				connSetup = time.Since(started)
+			}
+		},
+		GotFirstResponseByte: func() {
+			if firstByte.Load() == 0 {
+				firstByte.Store(int64(time.Since(started)))
+			}
+		},
+	}
+	attemptReq := req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
+	resp, err := doInferenceAttempt(owned.client(), attemptReq, firstEventTimeout, g.attemptTimeout)
+	if !diagnostic && connSetup > 0 {
+		g.warp.ObserveLatency(lease, connSetup)
+	}
+	if err == nil && resp != nil && resp.StatusCode/100 == 2 && !diagnostic {
+		ttfb := time.Duration(firstByte.Load())
+		if ttfb <= 0 {
+			ttfb = time.Since(started)
+		}
+		g.warp.ObserveTTFB(lease, ttfb)
+	}
 	if err != nil {
 		if ctx.Err() == nil && !diagnostic {
 			g.warp.Fail(lease, warpFailReason(err))

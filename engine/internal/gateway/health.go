@@ -17,6 +17,8 @@ type healthResponse struct {
 	Status  string        `json:"status"`
 	Ready   bool          `json:"ready"`
 	Version string        `json:"version"`
+	Author  string        `json:"author"`
+	Repo    string        `json:"repo"`
 	Models  healthModels  `json:"models"`
 	Keys    healthKeys    `json:"keys"`
 	Proxies healthProxies `json:"proxies"`
@@ -162,6 +164,8 @@ func (g *Gateway) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		Status:  status,
 		Ready:   ready,
 		Version: buildinfo.Version,
+		Author:  "vold-dev",
+		Repo:    "https://github.com",
 		Models: healthModels{
 			Status:            modelStatus,
 			Total:             models.Total,

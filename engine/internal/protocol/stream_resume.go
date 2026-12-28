@@ -319,10 +319,31 @@ func (state *resumeStreamState) forward(frame []byte) error {
 		}
 		state.pendingText = append(state.pendingText, character)
 	}
-	if len(state.pendingText) >= maxResumeOverlapRunes || len(state.pendingText) >= utf8.RuneCountInString(state.overlapTail) || state.pendingBytes >= 1<<20 || len(state.pending) >= 64 || state.toolSeen || finished {
+	if len(state.pendingText) >= maxResumeOverlapRunes || !overlapCanGrow(state.pendingText, []rune(state.overlapTail)) || state.pendingBytes >= 1<<20 || len(state.pending) >= 64 || state.toolSeen || finished {
 		return state.flushPending()
 	}
 	return nil
+}
+
+func overlapCanGrow(prefix, tail []rune) bool {
+	if len(prefix) == 0 || len(prefix) >= len(tail) || len(prefix) >= maxResumeOverlapRunes {
+		return false
+	}
+	limit := min(len(tail), maxResumeOverlapRunes)
+	for length := len(prefix) + 1; length <= limit; length++ {
+		start := len(tail) - length
+		match := true
+		for index := range prefix {
+			if tail[start+index] != prefix[index] {
+				match = false
+				break
+			}
+		}
+		if match {
+			return true
+		}
+	}
+	return false
 }
 
 func (state *resumeStreamState) flushPending() error {

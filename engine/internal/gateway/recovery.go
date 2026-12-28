@@ -214,6 +214,23 @@ func (r *Recovery) ShouldProactive(signal string) bool {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.shouldProactiveLocked(signal)
+}
+
+func (r *Recovery) ClaimProactive(signal string) bool {
+	if r == nil || signal == "" {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.shouldProactiveLocked(signal) {
+		return false
+	}
+	r.rotating = true
+	return true
+}
+
+func (r *Recovery) shouldProactiveLocked(signal string) bool {
 	if _, exists := r.seen[signal]; exists {
 		return false
 	}
@@ -261,6 +278,7 @@ func (r *Recovery) rotateLocked(ctx context.Context, pool egressRotator, reason 
 	if pool == nil {
 		err := errors.New("WARP egress is not enabled")
 		r.mu.Lock()
+		r.rotating = false
 		r.lastError = err.Error()
 		r.mu.Unlock()
 		return 0, err
@@ -402,6 +420,7 @@ func (g *Gateway) recoverUpstream(ctx context.Context, r *http.Request, payload 
 	if maxBackoff <= 0 {
 		maxBackoff = recoveryMaxBackoff
 	}
+	retries := 0
 	for {
 		last = captureUpstreamFailure(resp, err)
 		if time.Until(deadline) <= 0 || ctx.Err() != nil {
@@ -423,10 +442,18 @@ func (g *Gateway) recoverUpstream(ctx context.Context, r *http.Request, payload 
 			meta.Request = ids.Request
 			meta.Session = ids.Session
 		}
-		if g.logger != nil {
-			g.logger.Info("retrying request after egress rotation", "component", "recovery", "event", "auto_retry", "request_id", ids.Request, "rotated", rotated, "failure", last.label(), "backoff", backoff.String())
+		wait := time.Duration(0)
+		if retries > 0 {
+			wait = backoff
+			backoff *= 2
+			if backoff > maxBackoff {
+				backoff = maxBackoff
+			}
 		}
-		wait := backoff
+		retries++
+		if g.logger != nil {
+			g.logger.Info("retrying request after egress rotation", "component", "recovery", "event", "auto_retry", "request_id", ids.Request, "rotated", rotated, "failure", last.label(), "backoff", wait.String())
+		}
 		if remaining := time.Until(deadline); wait > remaining {
 			wait = remaining
 		}
@@ -447,10 +474,6 @@ func (g *Gateway) recoverUpstream(ctx context.Context, r *http.Request, payload 
 				break
 			}
 			return resp, effectiveRoute, ids, err
-		}
-		backoff *= 2
-		if backoff > maxBackoff {
-			backoff = maxBackoff
 		}
 	}
 	if last == nil {
@@ -474,19 +497,21 @@ func (g *Gateway) maybeProactiveRotate(ctx context.Context, r *http.Request, pay
 		return
 	}
 	signal := identity.SessionSignal(r, payload)
-	if !g.recovery.ShouldProactive(signal) {
+	if !g.recovery.ClaimProactive(signal) {
 		return
 	}
-	rotateCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
-	defer cancel()
-	rotated, err := g.recovery.proactiveRotate(rotateCtx, g.warp, "proactive new chat")
-	if err != nil {
-		if g.logger != nil {
-			g.logger.Warn("proactive egress rotation failed", "component", "recovery", "event", "proactive_rotate_failed", "error", err)
+	go func() {
+		rotateCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 25*time.Second)
+		defer cancel()
+		rotated, err := g.recovery.proactiveRotate(rotateCtx, g.warp, "proactive new chat")
+		if err != nil {
+			if g.logger != nil {
+				g.logger.Warn("proactive egress rotation failed", "component", "recovery", "event", "proactive_rotate_failed", "error", err)
+			}
+			return
 		}
-		return
-	}
-	if g.logger != nil {
-		g.logger.Info("proactive egress rotation completed", "component", "recovery", "event", "proactive_rotated", "rotated", rotated)
-	}
+		if g.logger != nil {
+			g.logger.Info("proactive egress rotation completed", "component", "recovery", "event", "proactive_rotated", "rotated", rotated)
+		}
+	}()
 }

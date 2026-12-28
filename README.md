@@ -78,7 +78,7 @@ irm https://raw.githubusercontent.com/vold-dev/openvold/main/install.ps1 | iex
 
 ## Панель
 
-Панель закреплена справа от поля ввода чата в OpenCode Desktop, на уровне нижней строки composer'а (не занимает отдельную полосу и не перекрывает кнопку отправки; в узком окне сдвигается над полем ввода). В саму панель бренд не выводится — только статус и две кнопки.
+Панель закреплена справа от поля ввода чата в OpenCode Desktop, на уровне нижней строки composer'а (не занимает отдельную полосу и не перекрывает кнопку отправки; в узком окне сдвигается над полем ввода). В конце панели компактная подпись `by vold-dev` в том же спокойном тёмном стиле, без увеличения высоты блока (24 px); она же добавлена во всплывающую подсказку.
 
 - **Статус**: точка состояния и сокращённый IPv6-префикс WARP-выхода (например, `• 2a09:bac5:5155::/64`). Наведите курсор — подсказка с полным внешним IP, эпохой, размером пула WARP, числом ротаций, последней ротацией/ошибкой и cooldown.
 - **«Сменить IP»**: ручная ротация. Пока идёт смена — спиннер и «Меняю…», кнопки блокируются.
@@ -93,7 +93,7 @@ irm https://raw.githubusercontent.com/vold-dev/openvold/main/install.ps1 | iex
 
 | Метод | Путь | Описание |
 | --- | --- | --- |
-| `GET` | `/healthz` | `{"ok":true}` без авторизации. |
+| `GET` | `/healthz` | `{"ok":true,"author":"vold-dev","repo":"https://github.com"}` без авторизации. |
 | `GET` | `/status` | Состояние: `ready`, `auto`, `rotating`, `epoch`, `warp`, `egress`, счётчики ротаций, `last_rotate`, `last_reason`, `last_error`, `cooldown_seconds`. |
 | `POST` | `/rotate` | Ручная ротация WARP-выхода. `503`, если WARP выключен. |
 | `POST` | `/auto` | Тело `{"enabled": true|false}` (или `?enabled=true`). Включает/выключает «Авто». |
@@ -156,7 +156,7 @@ go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=dev" -o openvol
 .\openvold.exe -config "$env:LOCALAPPDATA\openvold\config.json"
 ```
 
-Флаги: `-config` — путь к `config.json`; `-listen` — переопределить адрес API; `-control` — адрес control API (по умолчанию `127.0.0.1:18081`).
+Флаги: `-config` — путь к `config.json`; `-listen` — переопределить адрес API; `-control` — адрес control API (по умолчанию `127.0.0.1:18081`); `--version` — вывести версию, автора и репозиторий в JSON.
 
 ## Структура репозитория
 
@@ -170,6 +170,10 @@ uninstall.ps1           удаление
 .github/workflows/      сборка релизов по тегам v*
 ```
 
+## Автор
+
+**vold-dev** — https://github.com
+
 ## Лицензия
 
-GPL-3.0. См. [LICENSE](LICENSE). Проект основан на [jasonxu114514/opencode2api](https://github.com/jasonxu114514/opencode2api).
+MIT. См. [LICENSE](LICENSE). Проект основан на [jasonxu114514/opencode2api](https://github.com/jasonxu114514/opencode2api).

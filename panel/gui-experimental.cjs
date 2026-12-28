@@ -16,6 +16,7 @@ var CSS = [
   ".ovp-dot.is-err{background:#f2b8b5;box-shadow:0 0 0 2.5px rgba(242,184,181,.15);}",
   "@keyframes ovp-pulse{0%,100%{opacity:1;}50%{opacity:.45;}}",
   ".ovp-ip{font-family:ui-monospace,'Cascadia Mono','Segoe UI Mono',Consolas,monospace;font-size:11.5px;font-weight:500;line-height:1;color:#a1a1aa;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;user-select:text;}",
+  ".ovp-author{font-size:10.5px;font-weight:500;line-height:1;letter-spacing:.01em;color:#71717a;white-space:nowrap;user-select:none;flex:none;}",
   ".ovp-actions{display:inline-flex;align-items:center;gap:4px;}",
   ".ovp-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:5px;height:24px;padding:0 8px;border-radius:999px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.04);color:#d4d4d8;font:inherit;font-size:11.5px;font-weight:500;line-height:1;letter-spacing:.005em;cursor:pointer;white-space:nowrap;transition:background .15s ease,border-color .15s ease,color .15s ease,transform .1s ease,opacity .15s ease;outline:none;}",
   ".ovp-btn:hover:not(:disabled){background:rgba(255,255,255,.09);}",
@@ -116,6 +117,8 @@ function createPanel(options, ctxSignal) {
   actionsEl.appendChild(rotateBtn);
   actionsEl.appendChild(autoBtn);
   wrap.appendChild(actionsEl);
+  var authorEl = el("span", "ovp-author", "by vold-dev");
+  wrap.appendChild(authorEl);
 
   function primaryEgress(status) {
     if (!status) return "";
@@ -221,6 +224,7 @@ function createPanel(options, ctxSignal) {
       var base = "openvold · " + (stateLabel || (state.loaded ? "Нет связи" : "Подключение…"));
       base += "\nНет связи с control API: " + cfg.controlUrl;
       if (state.error) base += "\n" + state.error;
+      base += "\nby vold-dev — https://github.com";
       return base;
     }
     var status = state.status || {};
@@ -240,6 +244,7 @@ function createPanel(options, ctxSignal) {
     if (status.cooldown_seconds > 0) lines.push("Cooldown: " + Math.ceil(status.cooldown_seconds) + " с");
     if (state.error) lines.push("Ошибка действия: " + state.error);
     if (status.version) lines.push("Версия: " + status.version);
+    lines.push("by vold-dev — https://github.com");
     return lines.join("\n");
   }
 

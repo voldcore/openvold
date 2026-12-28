@@ -11,8 +11,10 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.zx2c4.com/wireguard/device"
@@ -65,6 +67,10 @@ type exit struct {
 	stack     Stack
 	device    *device.Device
 	network   *netstack.Net
+	latency   atomic.Int64
+	ttfbMu    sync.Mutex
+	ttfbEWMA  int64
+	ttfbSeen  []int64
 	mu        sync.Mutex
 	refs      int
 	retired   bool
@@ -525,4 +531,87 @@ func (e *exit) idle() bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.refs == 0 && !e.retired && !e.closed
+}
+
+func (e *exit) recordLatency(d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	sample := d.Nanoseconds()
+	for {
+		old := e.latency.Load()
+		next := sample
+		if old > 0 {
+			next = (old*3 + sample) / 4
+		}
+		if e.latency.CompareAndSwap(old, next) {
+			return
+		}
+	}
+}
+
+func (e *exit) latencyScore() int64 {
+	if score := e.latency.Load(); score > 0 {
+		return score
+	}
+	return int64(24 * time.Hour)
+}
+
+const ttfbWindow = 12
+
+func (e *exit) recordTTFB(d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	sample := d.Nanoseconds()
+	e.ttfbMu.Lock()
+	defer e.ttfbMu.Unlock()
+	if len(e.ttfbSeen) < ttfbWindow {
+		e.ttfbSeen = append(e.ttfbSeen, sample)
+	} else {
+		copy(e.ttfbSeen, e.ttfbSeen[1:])
+		e.ttfbSeen[len(e.ttfbSeen)-1] = sample
+	}
+	if e.ttfbEWMA == 0 {
+		e.ttfbEWMA = sample
+	} else {
+		e.ttfbEWMA = (e.ttfbEWMA*3 + sample) / 4
+	}
+}
+
+func (e *exit) ttfbScore() int64 {
+	e.ttfbMu.Lock()
+	defer e.ttfbMu.Unlock()
+	if len(e.ttfbSeen) >= 3 {
+		return medianInt64(e.ttfbSeen)
+	}
+	if e.ttfbEWMA > 0 {
+		return e.ttfbEWMA
+	}
+	return e.latencyScore()
+}
+
+func (e *exit) ttfbMedian() (int64, int) {
+	e.ttfbMu.Lock()
+	defer e.ttfbMu.Unlock()
+	if len(e.ttfbSeen) == 0 {
+		return 0, 0
+	}
+	return medianInt64(e.ttfbSeen), len(e.ttfbSeen)
+}
+
+func (e *exit) ttfbCount() int {
+	e.ttfbMu.Lock()
+	defer e.ttfbMu.Unlock()
+	return len(e.ttfbSeen)
+}
+
+func medianInt64(values []int64) int64 {
+	sorted := append([]int64(nil), values...)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i] < sorted[j] })
+	mid := len(sorted) / 2
+	if len(sorted)%2 == 1 {
+		return sorted[mid]
+	}
+	return (sorted[mid-1] + sorted[mid]) / 2
 }

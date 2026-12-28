@@ -205,6 +205,51 @@ func (t *BunTransport) getConn(ctx context.Context, scheme, key, addr, serverNam
 	return c, httptrace.GotConnInfo{Conn: conn}, nil
 }
 
+func bunTarget(rawURL string) (scheme, key, addr, serverName string, err error) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "", "", "", "", err
+	}
+	if u == nil || u.Host == "" || u.Scheme != "https" && u.Scheme != "http" {
+		return "", "", "", "", fmt.Errorf("bun transport: unsupported URL %q", rawURL)
+	}
+	port := u.Port()
+	if port == "" {
+		port = "443"
+		if u.Scheme == "http" {
+			port = "80"
+		}
+	}
+	addr = net.JoinHostPort(u.Hostname(), port)
+	return u.Scheme, u.Scheme + "://" + addr, addr, u.Hostname(), nil
+}
+
+func (t *BunTransport) IdleCount(rawURL string) int {
+	_, key, _, _, err := bunTarget(rawURL)
+	if err != nil {
+		return 0
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return len(t.idle[key])
+}
+
+func (t *BunTransport) Warm(ctx context.Context, rawURL string) error {
+	if !t.keepAlive {
+		return nil
+	}
+	scheme, key, addr, serverName, err := bunTarget(rawURL)
+	if err != nil {
+		return err
+	}
+	conn, err := t.dial(ctx, scheme, addr, serverName)
+	if err != nil {
+		return err
+	}
+	t.putIdle(&bunConn{Conn: conn, key: key, br: bufio.NewReader(conn), bw: bufio.NewWriter(conn)})
+	return nil
+}
+
 // exchange writes one request on c and reads the response headers. On success
 // the response body owns c; on failure c is closed, and dropped reports
 // whether the server dropped the connection before the first response byte,
@@ -351,7 +396,15 @@ func (c *bunConn) reclaim() bool {
 	}
 	_ = c.SetReadDeadline(time.Unix(1, 0))
 	<-c.watched
-	return errors.Is(c.watchErr, os.ErrDeadlineExceeded) && c.SetReadDeadline(time.Time{}) == nil
+	return idleTimedOut(c.watchErr) && c.SetReadDeadline(time.Time{}) == nil
+}
+
+func idleTimedOut(err error) bool {
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		return true
+	}
+	var timeout net.Error
+	return errors.As(err, &timeout) && timeout.Timeout()
 }
 
 // CloseIdleConnections closes every pooled connection. http.Client calls it

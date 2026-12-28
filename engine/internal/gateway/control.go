@@ -76,7 +76,7 @@ func (m *RuntimeController) ControlHandler() http.Handler {
 			writeControlError(w, http.StatusMethodNotAllowed, "method not allowed")
 			return
 		}
-		writeControlJSON(w, http.StatusOK, map[string]any{"ok": true})
+		writeControlJSON(w, http.StatusOK, map[string]any{"ok": true, "author": "vold-dev", "repo": "https://github.com"})
 	})
 	mux.HandleFunc("/status", m.controlAuth(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {

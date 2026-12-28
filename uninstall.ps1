@@ -8,6 +8,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+Write-Host "openvold by vold-dev — https://github.com"
 
 function Write-FileUtf8 {
   param([string]$Path, [string]$Text)

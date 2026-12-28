@@ -314,6 +314,7 @@ func (m *RuntimeController) start(runtime *gatewayRuntime) {
 	// checks while in-flight HTTP requests continue on the old pools.
 	runtimeCtx, cancel := context.WithCancel(m.root)
 	runtime.cancel = cancel
+	runtime.gateway.StartWarpWarmup(runtimeCtx)
 	runtime.gateway.StartProxyHealthChecks(runtimeCtx)
 	runtime.gateway.StartModelRefresh(runtimeCtx)
 }

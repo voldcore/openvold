@@ -84,10 +84,12 @@ type Gateway struct {
 	// warp, when non-nil, is the shared userspace WARP pool. Free-model
 	// traffic on the anonymous lane and the Zen key tier leaves through it
 	// instead of the configured proxies and transports.
-	warp         *warp.Pool
-	catalog      *models.ModelCatalog
-	monitor      *telemetry.Metrics
-	availability *models.AvailabilityRegistry
+	warp          *warp.Pool
+	warpClientsMu sync.Mutex
+	warpClients   map[string]*warpClientSet
+	catalog       *models.ModelCatalog
+	monitor       *telemetry.Metrics
+	availability  *models.AvailabilityRegistry
 	// attemptTimeout bounds a whole upstream attempt (dial + write + headers
 	// and, when the first-event wait is enabled, the first event), not just
 	// the header wait. Zero arms no per-attempt deadline: each attempt is then
@@ -177,6 +179,10 @@ func New(cfg config.Config, logger *slog.Logger, monitor *telemetry.Metrics, war
 		monitor:        monitor,
 		attemptTimeout: attemptDeadline(cfg),
 		freeTierBlock:  time.Duration(cfg.Performance.FreeTierBlockSeconds) * time.Second,
+	}
+	if warpPool != nil {
+		gateway.warpClients = make(map[string]*warpClientSet)
+		warpPool.SetRetireHook(gateway.evictWarpClient)
 	}
 	gateway.restoreOAuthCatalog()
 	return gateway, nil
@@ -521,6 +527,9 @@ func (g *Gateway) handleInference(external wire.Protocol) http.HandlerFunc {
 				w.WriteHeader(resp.StatusCode)
 				usage, usageReported, err = wire.TranscodeStream(r.Context(), w, streamBody, upstreamRoute.Protocol, external, publicModel)
 			}
+			if err == nil {
+				recycleStreamBody(resp.Body)
+			}
 			if meta != nil {
 				meta.Usage, meta.UsageReported = usage, usageReported
 				if err != nil {
@@ -574,6 +583,30 @@ func (g *Gateway) handleInference(external wire.Protocol) http.HandlerFunc {
 		w.WriteHeader(resp.StatusCode)
 		_, _ = w.Write(responseBody)
 	}
+}
+
+const (
+	streamTailDrainLimit   = 64 << 10
+	streamTailDrainTimeout = 250 * time.Millisecond
+)
+
+func recycleStreamBody(body io.ReadCloser) {
+	if body == nil {
+		return
+	}
+	if drainer, ok := body.(interface{ BeginDrain() }); ok {
+		drainer.BeginDrain()
+	}
+	done := make(chan struct{})
+	timer := time.AfterFunc(streamTailDrainTimeout, func() {
+		_ = body.Close()
+	})
+	go func() {
+		_, _ = io.Copy(io.Discard, io.LimitReader(body, streamTailDrainLimit))
+		close(done)
+	}()
+	<-done
+	timer.Stop()
 }
 
 // deferredStreamWriter keeps the upstream success status pending while the

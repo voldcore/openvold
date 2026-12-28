@@ -37,6 +37,14 @@ const (
 // already active or cooling down.
 var errDuplicateEgress = errors.New("WARP egress is already active or cooling down")
 
+const (
+	slowCullMinSamples   = 5
+	slowCullRatioPercent = 115
+	slowCullMinDelta     = 120 * time.Millisecond
+	slowCullInterval     = 30 * time.Second
+	exploreEvery         = 8
+)
+
 // scaleDownDelay keeps exits created for a burst hot for a while after the
 // burst, so a following burst reuses them instead of paying for new
 // registrations.
@@ -91,17 +99,22 @@ type Pool struct {
 	stack   Stack
 	newExit func(context.Context) (*exit, error)
 
-	mu        sync.Mutex
-	active    []*exit
-	inflight  int
-	waiting   int
-	next      int
-	reserved  map[string]bool
-	cooling   map[string]time.Time
-	changed   chan struct{}
-	closed    bool
-	refilling bool
-	scaling   bool
+	mu           sync.Mutex
+	rotateMu     sync.Mutex
+	active       []*exit
+	inflight     int
+	waiting      int
+	next         int
+	acquires     uint64
+	lastSlowCull time.Time
+	reserved     map[string]bool
+	cooling      map[string]time.Time
+	changed      chan struct{}
+	closed       bool
+	refilling    bool
+	scaling      bool
+	onRetire     func(string)
+	onActive     func(*Lease)
 	// refillFailures counts consecutive failed preload registrations;
 	// refillPaused keeps every refill trigger quiet until it expires.
 	refillFailures int
@@ -111,9 +124,10 @@ type Pool struct {
 }
 
 type Lease struct {
-	pool *Pool
-	exit *exit
-	once sync.Once
+	pool    *Pool
+	exit    *exit
+	once    sync.Once
+	counted bool
 }
 
 // Snapshot is a point-in-time view of a pool for health and admin reporting.
@@ -296,16 +310,46 @@ func (p *Pool) Acquire(ctx context.Context) (*Lease, error) {
 			p.mu.Unlock()
 			return nil, ErrClosed
 		}
-		for attempts := 0; attempts < len(p.active); attempts++ {
-			index := p.next % len(p.active)
-			p.next = (p.next + 1) % len(p.active)
-			active := p.active[index]
-			if active.addRef() {
+		best := -1
+		n := len(p.active)
+		p.acquires++
+		if p.acquires%exploreEvery == 0 {
+			bestCount := slowCullMinSamples
+			for offset := 0; offset < n; offset++ {
+				index := (p.next + offset) % n
+				if count := p.active[index].ttfbCount(); count < bestCount {
+					best, bestCount = index, count
+				}
+			}
+		}
+		if best < 0 {
+			var bestScore int64
+			for offset := 0; offset < n; offset++ {
+				index := (p.next + offset) % n
+				score := p.active[index].ttfbScore()
+				if best < 0 || score < bestScore {
+					best, bestScore = index, score
+				}
+			}
+		}
+		if best >= 0 {
+			if active := p.active[best]; active.addRef() {
+				p.next = (best + 1) % n
 				p.inflight++
 				p.mu.Unlock()
 				// Demand just rose: grow the ring toward it in the background.
 				p.startRefill()
-				return &Lease{pool: p, exit: active}, nil
+				return &Lease{pool: p, exit: active, counted: true}, nil
+			}
+			for offset := 1; offset < n; offset++ {
+				index := (best + offset) % n
+				if active := p.active[index]; active.addRef() {
+					p.next = (index + 1) % n
+					p.inflight++
+					p.mu.Unlock()
+					p.startRefill()
+					return &Lease{pool: p, exit: active, counted: true}, nil
+				}
 			}
 		}
 		p.waiting++
@@ -350,6 +394,121 @@ func (p *Pool) ReportWithRetryAfter(lease *Lease, status int, body []byte, retry
 	p.penalizeFor(lease.exit, reason, max(retryAfter, egressCooldown))
 }
 
+func (p *Pool) ObserveLatency(lease *Lease, d time.Duration) {
+	if lease == nil || lease.exit == nil || d <= 0 {
+		return
+	}
+	lease.exit.recordLatency(d)
+}
+
+func (p *Pool) ObserveTTFB(lease *Lease, d time.Duration) {
+	if lease == nil || lease.exit == nil || d <= 0 {
+		return
+	}
+	lease.exit.recordTTFB(d)
+	p.cullSlowExit()
+}
+
+func (p *Pool) cullSlowExit() {
+	now := time.Now()
+	p.mu.Lock()
+	if p.closed || len(p.active) < 2 || (!p.lastSlowCull.IsZero() && now.Sub(p.lastSlowCull) < slowCullInterval) {
+		p.mu.Unlock()
+		return
+	}
+	var best, worst *exit
+	var bestMed, worstMed int64
+	for _, candidate := range p.active {
+		med, samples := candidate.ttfbMedian()
+		if samples < slowCullMinSamples {
+			continue
+		}
+		if best == nil || med < bestMed {
+			best, bestMed = candidate, med
+		}
+		if worst == nil || med > worstMed {
+			worst, worstMed = candidate, med
+		}
+	}
+	if best == nil || worst == nil || best == worst {
+		p.mu.Unlock()
+		return
+	}
+	if worstMed*100 < bestMed*slowCullRatioPercent || worstMed-bestMed < slowCullMinDelta.Nanoseconds() {
+		p.mu.Unlock()
+		return
+	}
+	p.lastSlowCull = now
+	p.mu.Unlock()
+	p.penalizeFor(worst, fmt.Sprintf("slow TTFB median %dms vs best %dms", worstMed/int64(time.Millisecond), bestMed/int64(time.Millisecond)), egressCooldown)
+}
+
+func (p *Pool) ActiveLeases() []*Lease {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return nil
+	}
+	leases := make([]*Lease, 0, len(p.active))
+	for _, active := range p.active {
+		if active.addRef() {
+			leases = append(leases, &Lease{pool: p, exit: active})
+		}
+	}
+	return leases
+}
+
+func (p *Pool) ActiveIDs() map[string]bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	ids := make(map[string]bool, len(p.active))
+	for _, active := range p.active {
+		ids[active.id] = true
+	}
+	return ids
+}
+
+func (p *Pool) SetRetireHook(hook func(string)) {
+	p.mu.Lock()
+	p.onRetire = hook
+	p.mu.Unlock()
+}
+
+func (p *Pool) SetActiveHook(hook func(*Lease)) {
+	p.mu.Lock()
+	p.onActive = hook
+	p.mu.Unlock()
+}
+
+func (p *Pool) retireExit(item *exit) {
+	if item == nil {
+		return
+	}
+	p.mu.Lock()
+	hook := p.onRetire
+	p.mu.Unlock()
+	if hook != nil {
+		hook(item.id)
+	}
+	item.retire()
+}
+
+func (p *Pool) notifyActive(item *exit) {
+	if item == nil {
+		return
+	}
+	p.mu.Lock()
+	hook := p.onActive
+	var lease *Lease
+	if hook != nil && !p.closed && item.addRef() {
+		lease = &Lease{pool: p, exit: item}
+	}
+	p.mu.Unlock()
+	if lease != nil {
+		hook(lease)
+	}
+}
+
 // HasUntriedActive reports whether an active, unpenalized exit sits on an
 // egress key that is not in tried, so another attempt would leave from a
 // different quota scope.
@@ -383,51 +542,92 @@ func (p *Pool) Rotate(ctx context.Context, reason string) (int, error) {
 	if reason == "" {
 		reason = "manual rotation"
 	}
+	p.rotateMu.Lock()
+	defer p.rotateMu.Unlock()
 	p.mu.Lock()
 	if p.closed {
 		p.mu.Unlock()
 		return 0, ErrClosed
 	}
 	old := append([]*exit(nil), p.active...)
-	oldKeys := make(map[string]bool, len(old))
-	for _, item := range old {
-		if key := item.egressKey(); key != "" {
-			oldKeys[key] = true
-		}
-	}
 	p.mu.Unlock()
-	for _, item := range old {
-		p.penalizeFor(item, reason, egressCooldown)
-	}
 	if len(old) == 0 {
 		p.startRefill()
-	}
-	for {
-		p.mu.Lock()
-		if p.closed {
+		for {
+			p.mu.Lock()
+			if p.closed {
+				p.mu.Unlock()
+				return 0, ErrClosed
+			}
+			if len(p.active) > 0 {
+				p.mu.Unlock()
+				return 0, nil
+			}
+			changed := p.changed
 			p.mu.Unlock()
-			return len(old), ErrClosed
-		}
-		fresh := len(old) == 0 && len(p.active) > 0
-		for _, item := range p.active {
-			if len(old) > 0 && !oldKeys[item.egressKey()] {
-				fresh = true
-				break
+			select {
+			case <-ctx.Done():
+				return 0, ctx.Err()
+			case <-p.ctx.Done():
+				return 0, ErrClosed
+			case <-changed:
 			}
 		}
-		changed := p.changed
-		p.mu.Unlock()
-		if fresh {
-			return len(old), nil
-		}
-		select {
-		case <-ctx.Done():
-			return len(old), ctx.Err()
-		case <-p.ctx.Done():
-			return len(old), ErrClosed
-		case <-changed:
-		}
 	}
+	replacement, err := p.createExit(ctx)
+	if err != nil {
+		return len(old), err
+	}
+	oldSet := make(map[*exit]bool, len(old))
+	for _, item := range old {
+		oldSet[item] = true
+	}
+	p.mu.Lock()
+	if p.closed {
+		p.mu.Unlock()
+		p.releaseReservation(replacement)
+		replacement.close()
+		return len(old), ErrClosed
+	}
+	var retired []*exit
+	kept := make([]*exit, 0, len(p.active)+1)
+	for _, item := range p.active {
+		if oldSet[item] {
+			if item.markPenalized() {
+				if key := item.egressKey(); key != "" {
+					p.cooling[key] = time.Now().Add(egressCooldown)
+					delete(p.reserved, key)
+				}
+				retired = append(retired, item)
+			}
+			continue
+		}
+		kept = append(kept, item)
+	}
+	placed := len(kept) < p.size
+	if placed {
+		kept = append(kept, replacement)
+	}
+	p.active = kept
+	if p.next >= len(p.active) {
+		p.next = 0
+	}
+	p.notifyLocked()
+	p.mu.Unlock()
+	if !placed {
+		p.releaseReservation(replacement)
+		replacement.close()
+	} else {
+		p.notifyActive(replacement)
+	}
+	for _, item := range retired {
+		p.retireExit(item)
+	}
+	if p.logger != nil && (len(retired) > 0 || placed) {
+		p.logger.Infof("OpenCode WARP rotated %d exit(s) to %s (%s)", len(retired), replacement.egress, reason)
+	}
+	p.startRefill()
+	return len(old), nil
 }
 
 // Snapshot reports the pool's current capacity and the public egress address
@@ -498,7 +698,7 @@ func (p *Pool) replace(old *exit, reason string) {
 			p.releaseReservation(replacement)
 			replacement.close()
 		}
-		old.retire()
+		p.retireExit(old)
 		return
 	}
 	if err != nil {
@@ -514,7 +714,7 @@ func (p *Pool) replace(old *exit, reason string) {
 		}
 		p.mu.Unlock()
 		if !restored {
-			old.retire()
+			p.retireExit(old)
 		}
 		if p.logger != nil {
 			if pause := registrationPause(err); pause > 0 {
@@ -530,7 +730,7 @@ func (p *Pool) replace(old *exit, reason string) {
 		p.mu.Unlock()
 		p.releaseReservation(replacement)
 		replacement.close()
-		old.retire()
+		p.retireExit(old)
 		return
 	}
 	placed := false
@@ -543,13 +743,14 @@ func (p *Pool) replace(old *exit, reason string) {
 	if !placed {
 		p.releaseReservation(replacement)
 		replacement.close()
-		old.retire()
+		p.retireExit(old)
 		return
 	}
 	if p.logger != nil {
 		p.logger.Infof("OpenCode WARP egress %s replaced by %s at %s (%s)", old.id, replacement.id, replacement.egress, reason)
 	}
-	old.retire()
+	p.retireExit(old)
+	p.notifyActive(replacement)
 	p.startRefill()
 }
 
@@ -566,8 +767,10 @@ func (p *Pool) refill() {
 	p.mu.Lock()
 	p.refilling = false
 	placed := false
+	var placedExit *exit
 	if err == nil && !p.closed && len(p.active) < p.size {
 		p.active = append(p.active, replacement)
+		placedExit = replacement
 		replacement = nil
 		placed = true
 	}
@@ -580,6 +783,9 @@ func (p *Pool) refill() {
 	}
 	p.mu.Unlock()
 
+	if placedExit != nil {
+		p.notifyActive(placedExit)
+	}
 	if replacement != nil {
 		p.releaseReservation(replacement)
 		replacement.close()
@@ -715,7 +921,7 @@ func (p *Pool) scaleDown() {
 	p.mu.Unlock()
 	for _, drop := range dropped {
 		p.releaseReservation(drop)
-		drop.retire()
+		p.retireExit(drop)
 		if p.logger != nil {
 			p.logger.Infof("OpenCode WARP egress %s scaled down at %s", drop.id, drop.egress)
 		}
@@ -835,7 +1041,7 @@ func (p *Pool) Close() {
 	p.cancel()
 	for _, item := range active {
 		p.releaseReservation(item)
-		item.retire()
+		p.retireExit(item)
 	}
 	p.wait.Wait()
 }
@@ -855,10 +1061,17 @@ func (l *Lease) Release() {
 		if l.exit != nil {
 			l.exit.release()
 		}
-		if l.pool != nil {
+		if l.pool != nil && l.counted {
 			l.pool.released()
 		}
 	})
+}
+
+func (l *Lease) ExitID() string {
+	if l == nil || l.exit == nil {
+		return ""
+	}
+	return l.exit.id
 }
 
 func (l *Lease) EgressKey() string {
