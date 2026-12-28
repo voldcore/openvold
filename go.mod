@@ -1,4 +1,4 @@
-module github.com/openvold-official/openvold
+module github.com/voldcore/openvold
 
 go 1.24
 

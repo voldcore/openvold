@@ -10,7 +10,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-Write-Host "openvold by vold-dev — https://github.com/openvold-official/openvold"
+Write-Host "openvold by voldcore — https://github.com/voldcore/openvold"
 [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
 
 $ApiPort = 18080
@@ -301,9 +301,9 @@ if ($useLocal) {
   $tag = $Version
   if ($tag -and $tag -notmatch "^v") { $tag = "v$tag" }
   if ($tag) {
-    $baseUrl = "https://github.com/openvold-official/openvold/releases/download/$tag"
+    $baseUrl = "https://github.com/voldcore/openvold/releases/download/$tag"
   } else {
-    $baseUrl = "https://github.com/openvold-official/openvold/releases/latest/download"
+    $baseUrl = "https://github.com/voldcore/openvold/releases/latest/download"
   }
   $zipName = "openvold_windows_amd64.zip"
   $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("openvold-install-" + (New-HexString 4))

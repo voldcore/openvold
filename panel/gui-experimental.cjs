@@ -7,18 +7,20 @@ var POLL_MS = 2000;
 var ERROR_FLASH_MS = 6000;
 
 var CSS = [
-  ".ovp-anchor{position:fixed;left:0;top:0;z-index:70;display:inline-flex;align-items:center;gap:5px;height:24px;margin:0;padding:0;border:0;background:transparent;font-family:inherit;box-sizing:border-box;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .16s ease;}",
+  ".ovp-anchor{position:fixed;left:0;top:0;z-index:70;display:inline-flex;margin:0;padding:0;border:0;background:transparent;font-family:inherit;box-sizing:border-box;opacity:0;pointer-events:none;transition:opacity .16s ease;}",
   ".ovp-anchor.is-ready{opacity:1;pointer-events:auto;}",
-  ".ovp-info{display:inline-flex;align-items:center;gap:5px;min-width:0;height:24px;padding:0 1px;user-select:none;}",
+  ".ovp-card{display:flex;flex-direction:column;gap:4px;box-sizing:border-box;width:242px;padding:5px 6px 5px 8px;border:1px solid rgba(255,255,255,.07);border-radius:12px;background:rgba(255,255,255,.025);box-shadow:0 1px 2px rgba(0,0,0,.16);user-select:none;}",
+  ".ovp-head{display:flex;align-items:center;gap:5px;min-width:0;height:16px;}",
   ".ovp-dot{width:6px;height:6px;border-radius:50%;flex:none;background:#7a7682;transition:background .2s ease,box-shadow .2s ease;}",
   ".ovp-dot.is-ok{background:#6dd58c;box-shadow:0 0 0 2.5px rgba(109,213,140,.14);}",
   ".ovp-dot.is-warn{background:#f2c46d;box-shadow:0 0 0 2.5px rgba(242,196,109,.16);animation:ovp-pulse 1.1s ease-in-out infinite;}",
   ".ovp-dot.is-err{background:#f2b8b5;box-shadow:0 0 0 2.5px rgba(242,184,181,.15);}",
   "@keyframes ovp-pulse{0%,100%{opacity:1;}50%{opacity:.45;}}",
-  ".ovp-ip{font-family:ui-monospace,'Cascadia Mono','Segoe UI Mono',Consolas,monospace;font-size:11.5px;font-weight:500;line-height:1;color:#a1a1aa;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;user-select:text;}",
-  ".ovp-author{font-size:10.5px;font-weight:500;line-height:1;letter-spacing:.01em;color:#71717a;white-space:nowrap;user-select:none;flex:none;}",
-  ".ovp-actions{display:inline-flex;align-items:center;gap:4px;}",
-  ".ovp-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:5px;height:24px;padding:0 8px;border-radius:999px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.04);color:#d4d4d8;font:inherit;font-size:11.5px;font-weight:500;line-height:1;letter-spacing:.005em;cursor:pointer;white-space:nowrap;transition:background .15s ease,border-color .15s ease,color .15s ease,transform .1s ease,opacity .15s ease;outline:none;}",
+  ".ovp-name{font-size:11.5px;font-weight:600;line-height:1;letter-spacing:.01em;color:#e4e4e7;white-space:nowrap;flex:none;}",
+  ".ovp-badge{display:inline-flex;align-items:center;height:16px;padding:0 6px;border:1px solid rgba(255,255,255,.05);border-radius:999px;background:rgba(255,255,255,.04);color:rgba(228,228,231,.56);font-size:9.5px;font-weight:500;line-height:1;letter-spacing:.015em;white-space:nowrap;flex:none;}",
+  ".ovp-controls{display:flex;align-items:center;gap:4px;height:24px;min-width:0;}",
+  ".ovp-ip{flex:1 1 auto;min-width:0;font-family:ui-monospace,'Cascadia Mono','Segoe UI Mono',Consolas,monospace;font-size:10.5px;font-weight:500;line-height:1;letter-spacing:-.01em;color:#a1a1aa;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;user-select:text;}",
+  ".ovp-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:none;height:24px;padding:0 7px;border-radius:999px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.04);color:#d4d4d8;font:inherit;font-size:11px;font-weight:500;line-height:1;letter-spacing:.005em;cursor:pointer;white-space:nowrap;transition:background .15s ease,border-color .15s ease,color .15s ease,transform .1s ease,opacity .15s ease;outline:none;}",
   ".ovp-btn:hover:not(:disabled){background:rgba(255,255,255,.09);}",
   ".ovp-btn:active:not(:disabled){transform:scale(.97);}",
   ".ovp-btn:focus-visible{box-shadow:0 0 0 1.5px #141218,0 0 0 3px rgba(212,212,216,.55);}",
@@ -28,7 +30,7 @@ var CSS = [
   ".ovp-btn-tonal.is-on{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.08);color:#d4d4d8;}",
   ".ovp-btn-tonal.is-on:hover:not(:disabled){background:rgba(255,255,255,.09);}",
   ".ovp-btn-label{line-height:1;}",
-  ".ovp-spinner{width:10px;height:10px;border-radius:50%;border:1.5px solid rgba(212,212,216,.25);border-top-color:#d4d4d8;animation:ovp-spin .8s linear infinite;flex:none;}",
+  ".ovp-spinner{width:9px;height:9px;border-radius:50%;border:1.5px solid rgba(212,212,216,.25);border-top-color:#d4d4d8;animation:ovp-spin .8s linear infinite;flex:none;}",
   "@keyframes ovp-spin{to{transform:rotate(360deg);}}",
   ".ovp-auto-ind{width:5px;height:5px;border-radius:50%;background:rgba(255,255,255,.26);flex:none;transition:background .15s ease,box-shadow .15s ease;}",
   ".ovp-btn-tonal.is-on .ovp-auto-ind{background:#6dd58c;box-shadow:0 0 0 2px rgba(109,213,140,.14);}",
@@ -62,7 +64,7 @@ function shortAddress(value) {
   var addr = String(value).trim();
   if (addr.indexOf(":") < 0) return addr;
   var parts = addr.split("::")[0].split(":").filter(function (part) { return part.length > 0; });
-  if (parts.length >= 3) return parts.slice(0, 3).join(":") + "::/64";
+  if (parts.length >= 2) return parts.slice(0, 2).join(":") + ":...";
   return addr;
 }
 
@@ -89,15 +91,18 @@ function createPanel(options, ctxSignal) {
   var wrap = el("div", "ovp-anchor");
   wrap.setAttribute("data-openvold", "panel");
 
-  var infoEl = el("div", "ovp-info");
-  infoEl.setAttribute("role", "status");
+  var headEl = el("div", "ovp-head");
+  headEl.setAttribute("role", "status");
   var dotEl = el("span", "ovp-dot");
-  var ipEl = el("span", "ovp-ip", "…");
-  infoEl.appendChild(dotEl);
-  infoEl.appendChild(ipEl);
-  wrap.appendChild(infoEl);
+  var nameEl = el("span", "ovp-name", "openvold");
+  var badgeEl = el("span", "ovp-badge", "by voldcore");
+  headEl.appendChild(dotEl);
+  headEl.appendChild(nameEl);
+  headEl.appendChild(badgeEl);
 
-  var actionsEl = el("div", "ovp-actions");
+  var controlsEl = el("div", "ovp-controls");
+  var ipEl = el("span", "ovp-ip", "…");
+  controlsEl.appendChild(ipEl);
   var rotateBtn = el("button", "ovp-btn ovp-btn-primary");
   rotateBtn.type = "button";
   rotateBtn.setAttribute("aria-label", "Сменить IP");
@@ -114,11 +119,13 @@ function createPanel(options, ctxSignal) {
   var autoLabel = el("span", "ovp-btn-label", "Авто");
   autoBtn.appendChild(autoInd);
   autoBtn.appendChild(autoLabel);
-  actionsEl.appendChild(rotateBtn);
-  actionsEl.appendChild(autoBtn);
-  wrap.appendChild(actionsEl);
-  var authorEl = el("span", "ovp-author", "by vold-dev");
-  wrap.appendChild(authorEl);
+  controlsEl.appendChild(rotateBtn);
+  controlsEl.appendChild(autoBtn);
+
+  var card = el("div", "ovp-card");
+  card.appendChild(headEl);
+  card.appendChild(controlsEl);
+  wrap.appendChild(card);
 
   function primaryEgress(status) {
     if (!status) return "";
@@ -184,12 +191,16 @@ function createPanel(options, ctxSignal) {
       return;
     }
     var fr = form.getBoundingClientRect();
-    var h = wrap.offsetHeight || 24;
-    var w = wrap.offsetWidth || 290;
+    var h = wrap.offsetHeight || 56;
+    var w = wrap.offsetWidth || 242;
     var gap = 12;
     var edge = 8;
     var x = fr.right + gap;
-    var y = bottomRowCenter(form, fr) - h / 2;
+    var y = bottomRowCenter(form, fr) - (h - 17);
+    if (fr.height >= h + 4) {
+      if (y < fr.top + 2) y = fr.top + 2;
+      if (y + h > fr.bottom - 2) y = fr.bottom - 2 - h;
+    }
     if (x + w > window.innerWidth - edge) {
       gap = 6;
       edge = 4;
@@ -224,7 +235,7 @@ function createPanel(options, ctxSignal) {
       var base = "openvold · " + (stateLabel || (state.loaded ? "Нет связи" : "Подключение…"));
       base += "\nНет связи с control API: " + cfg.controlUrl;
       if (state.error) base += "\n" + state.error;
-      base += "\nby vold-dev — https://github.com/openvold-official/openvold";
+      base += "\nby voldcore — https://github.com/voldcore/openvold";
       return base;
     }
     var status = state.status || {};
@@ -244,7 +255,7 @@ function createPanel(options, ctxSignal) {
     if (status.cooldown_seconds > 0) lines.push("Cooldown: " + Math.ceil(status.cooldown_seconds) + " с");
     if (state.error) lines.push("Ошибка действия: " + state.error);
     if (status.version) lines.push("Версия: " + status.version);
-    lines.push("by vold-dev — https://github.com/openvold-official/openvold");
+    lines.push("by voldcore — https://github.com/voldcore/openvold");
     return lines.join("\n");
   }
 
@@ -292,7 +303,8 @@ function createPanel(options, ctxSignal) {
 
     var tip = statusTitle(stateText);
     wrap.title = tip;
-    infoEl.title = tip;
+    card.title = tip;
+    headEl.title = tip;
 
     var rotateDisabled = tokenMissing || !state.online || state.busy !== "" || !!(status && status.rotating);
     rotateBtn.disabled = rotateDisabled;

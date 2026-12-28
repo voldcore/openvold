@@ -10,9 +10,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/openvold-official/openvold/engine/internal/config"
-	"github.com/openvold-official/openvold/engine/internal/httpx"
-	wire "github.com/openvold-official/openvold/engine/internal/protocol"
+	"github.com/voldcore/openvold/engine/internal/config"
+	"github.com/voldcore/openvold/engine/internal/httpx"
+	wire "github.com/voldcore/openvold/engine/internal/protocol"
 )
 
 // CapabilitiesURL is OpenCode's machine-readable model catalog. It feeds

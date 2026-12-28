@@ -15,7 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/openvold-official/openvold/engine/internal/config"
+	"github.com/voldcore/openvold/engine/internal/config"
 )
 
 // errFirstEventTimeout and errAttemptTimeout are the cancel causes of the two

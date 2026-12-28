@@ -11,7 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/openvold-official/openvold/engine/internal/jsonutil"
+	"github.com/voldcore/openvold/engine/internal/jsonutil"
 )
 
 const maxResumePartialBytes = 512 << 10

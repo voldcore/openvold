@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/openvold-official/openvold/engine/internal/httpx"
-	"github.com/openvold-official/openvold/engine/internal/warp"
+	"github.com/voldcore/openvold/engine/internal/httpx"
+	"github.com/voldcore/openvold/engine/internal/warp"
 )
 
 const (

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/openvold-official/openvold/engine/internal/jsonutil"
+	"github.com/voldcore/openvold/engine/internal/jsonutil"
 )
 
 // decodeToolImages parses a Responses or Anthropic tool result that carries

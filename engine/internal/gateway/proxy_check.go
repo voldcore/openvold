@@ -11,9 +11,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/openvold-official/openvold/engine/internal/config"
-	"github.com/openvold-official/openvold/engine/internal/httpx"
-	"github.com/openvold-official/openvold/engine/internal/models"
+	"github.com/voldcore/openvold/engine/internal/config"
+	"github.com/voldcore/openvold/engine/internal/httpx"
+	"github.com/voldcore/openvold/engine/internal/models"
 )
 
 type ProxyCheckResult struct {

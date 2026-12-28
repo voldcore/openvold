@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/openvold-official/openvold/engine/internal/config"
+	"github.com/voldcore/openvold/engine/internal/config"
 )
 
 // LogEvent is one structured log record as the LogBroker keeps and streams it.

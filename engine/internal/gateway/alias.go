@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/openvold-official/openvold/engine/internal/config"
-	"github.com/openvold-official/openvold/engine/internal/models"
-	"github.com/openvold-official/openvold/engine/internal/oauth"
+	"github.com/voldcore/openvold/engine/internal/config"
+	"github.com/voldcore/openvold/engine/internal/models"
+	"github.com/voldcore/openvold/engine/internal/oauth"
 )
 
 type modelNames struct {

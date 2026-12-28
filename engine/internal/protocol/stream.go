@@ -11,7 +11,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/openvold-official/openvold/engine/internal/jsonutil"
+	"github.com/voldcore/openvold/engine/internal/jsonutil"
 )
 
 // errStreamUpstreamFailure marks a stream that failed in a way already

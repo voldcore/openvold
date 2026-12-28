@@ -13,10 +13,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/openvold-official/openvold/engine/internal/buildinfo"
-	"github.com/openvold-official/openvold/engine/internal/config"
-	"github.com/openvold-official/openvold/engine/internal/gateway"
-	"github.com/openvold-official/openvold/engine/internal/telemetry"
+	"github.com/voldcore/openvold/engine/internal/buildinfo"
+	"github.com/voldcore/openvold/engine/internal/config"
+	"github.com/voldcore/openvold/engine/internal/gateway"
+	"github.com/voldcore/openvold/engine/internal/telemetry"
 )
 
 // version remains the linker injection point used by release builds.
@@ -32,7 +32,7 @@ func main() {
 	flag.Parse()
 	buildinfo.Version = version
 	if *showVersion {
-		fmt.Printf("{\"version\":%q,\"author\":\"vold-dev\",\"repo\":\"https://github.com/openvold-official/openvold\"}\n", version)
+		fmt.Printf("{\"version\":%q,\"author\":\"voldcore\",\"repo\":\"https://github.com/voldcore/openvold\"}\n", version)
 		return
 	}
 

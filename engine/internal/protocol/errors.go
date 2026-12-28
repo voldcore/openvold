@@ -3,7 +3,7 @@ package protocol
 import (
 	"net/http"
 
-	"github.com/openvold-official/openvold/engine/internal/httpx"
+	"github.com/voldcore/openvold/engine/internal/httpx"
 )
 
 // WriteError writes a JSON error response with the given status in the

@@ -4,7 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/openvold-official/openvold/engine/internal/protocol"
+	"github.com/voldcore/openvold/engine/internal/protocol"
 )
 
 // Recover turns a panic in next into a logged error and a 500 response in the

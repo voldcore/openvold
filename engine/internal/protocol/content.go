@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/openvold-official/openvold/engine/internal/identity"
-	"github.com/openvold-official/openvold/engine/internal/jsonutil"
+	"github.com/voldcore/openvold/engine/internal/identity"
+	"github.com/voldcore/openvold/engine/internal/jsonutil"
 )
 
 // decodeOpenAIBlocksChecked decodes Chat or Responses content into bridge

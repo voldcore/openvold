@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openvold-official/openvold/engine/internal/identity"
-	"github.com/openvold-official/openvold/engine/internal/jsonutil"
+	"github.com/voldcore/openvold/engine/internal/identity"
+	"github.com/voldcore/openvold/engine/internal/jsonutil"
 )
 
 // ConvertResponse converts a serialized response body from one protocol to

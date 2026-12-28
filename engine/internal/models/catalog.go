@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/openvold-official/openvold/engine/internal/config"
-	wire "github.com/openvold-official/openvold/engine/internal/protocol"
+	"github.com/voldcore/openvold/engine/internal/config"
+	wire "github.com/voldcore/openvold/engine/internal/protocol"
 )
 
 // Route is the plan for serving one model: the tier and native protocol of the

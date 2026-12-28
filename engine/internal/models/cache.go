@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/openvold-official/openvold/engine/internal/config"
-	wire "github.com/openvold-official/openvold/engine/internal/protocol"
+	"github.com/voldcore/openvold/engine/internal/config"
+	wire "github.com/voldcore/openvold/engine/internal/protocol"
 )
 
 // modelCatalogCacheSchemaVersion is the layout version of the catalog cache. A

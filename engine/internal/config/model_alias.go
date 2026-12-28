@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/openvold-official/openvold/engine/internal/oauth"
+	"github.com/voldcore/openvold/engine/internal/oauth"
 )
 
 const FreeSuffix = "-free"

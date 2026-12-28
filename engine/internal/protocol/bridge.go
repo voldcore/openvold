@@ -3,7 +3,7 @@ package protocol
 import (
 	"strings"
 
-	"github.com/openvold-official/openvold/engine/internal/jsonutil"
+	"github.com/voldcore/openvold/engine/internal/jsonutil"
 )
 
 // Placeholder reasoning texts. toolReasoningPlaceholder fills the reasoning a

@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openvold-official/openvold/engine/internal/config"
-	"github.com/openvold-official/openvold/engine/internal/identity"
-	"github.com/openvold-official/openvold/engine/internal/models"
+	"github.com/voldcore/openvold/engine/internal/config"
+	"github.com/voldcore/openvold/engine/internal/identity"
+	"github.com/voldcore/openvold/engine/internal/models"
 )
 
 const recoveryTestSession = "ses_012345678fcdABCDEFGHIJKLMN"

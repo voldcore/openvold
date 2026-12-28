@@ -14,13 +14,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openvold-official/openvold/engine/internal/config"
-	"github.com/openvold-official/openvold/engine/internal/httpx"
-	"github.com/openvold-official/openvold/engine/internal/identity"
-	"github.com/openvold-official/openvold/engine/internal/models"
-	"github.com/openvold-official/openvold/engine/internal/oauth"
-	wire "github.com/openvold-official/openvold/engine/internal/protocol"
-	"github.com/openvold-official/openvold/engine/internal/telemetry"
+	"github.com/voldcore/openvold/engine/internal/config"
+	"github.com/voldcore/openvold/engine/internal/httpx"
+	"github.com/voldcore/openvold/engine/internal/identity"
+	"github.com/voldcore/openvold/engine/internal/models"
+	"github.com/voldcore/openvold/engine/internal/oauth"
+	wire "github.com/voldcore/openvold/engine/internal/protocol"
+	"github.com/voldcore/openvold/engine/internal/telemetry"
 )
 
 func (g *Gateway) goAvailable() bool {

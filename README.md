@@ -31,22 +31,22 @@ OpenVold — форк [jasonxu114514/opencode2api](https://github.com/jasonxu114
 ### Одной командой
 
 ```powershell
-irm https://raw.githubusercontent.com/openvold-official/openvold/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/voldcore/openvold/main/install.ps1 | iex
 ```
 
-Скачивает последний релиз с GitHub, проверяет SHA-256, ставит шлюз и панель, прописывает автозапуск и провайдера `openvold` с живым списком моделей, перезапускает OpenCode Desktop. Команда работает после публикации репозитория и релиза `v1.0.0`.
+Скачивает последний релиз с GitHub, проверяет SHA-256, ставит шлюз и панель, прописывает автозапуск и провайдера `openvold` с живым списком моделей, перезапускает OpenCode Desktop. Команда работает после публикации репозитория и релиза `v1.0.1`.
 
 ### Через OpenCode
 
 Вставьте в чат OpenCode одним сообщением:
 
 ```text
-Установи openvold на этот ПК: выполни в PowerShell `irm https://raw.githubusercontent.com/openvold-official/openvold/main/install.ps1 | iex`, дождись перезапуска OpenCode Desktop и проверь, что панель openvold появилась справа от поля ввода.
+Установи openvold на этот ПК: выполни в PowerShell `irm https://raw.githubusercontent.com/voldcore/openvold/main/install.ps1 | iex`, дождись перезапуска OpenCode Desktop и проверь, что панель openvold появилась справа от поля ввода.
 ```
 
 ### Из релиза вручную
 
-1. Скачайте `openvold_windows_amd64.zip` и `openvold_windows_amd64.zip.sha256` со страницы [Releases](https://github.com/openvold-official/openvold/releases/latest).
+1. Скачайте `openvold_windows_amd64.zip` и `openvold_windows_amd64.zip.sha256` со страницы [Releases](https://github.com/voldcore/openvold/releases/latest).
 2. Сверьте хеш: `Get-FileHash .\openvold_windows_amd64.zip -Algorithm SHA256`.
 3. Распакуйте архив и запустите в PowerShell:
 
@@ -58,7 +58,7 @@ irm https://raw.githubusercontent.com/openvold-official/openvold/main/install.ps
 
 | Параметр | Описание |
 | --- | --- |
-| `-Version v1.0.0` | Установить конкретный тег релиза (по умолчанию последний). |
+| `-Version v1.0.1` | Установить конкретный тег релиза (по умолчанию последний). |
 | `-InstallDir <путь>` | Папка установки (по умолчанию `%LOCALAPPDATA%\openvold`). |
 | `-OpencodeConfig <путь>` | Путь к `opencode.json` (по умолчанию `~\.config\opencode\opencode.json`). |
 | `-NoRestart` | Не перезапускать OpenCode Desktop. |
@@ -78,12 +78,13 @@ irm https://raw.githubusercontent.com/openvold-official/openvold/main/install.ps
 
 ## Панель
 
-Панель закреплена справа от поля ввода чата в OpenCode Desktop, на уровне нижней строки composer'а (не занимает отдельную полосу и не перекрывает кнопку отправки; в узком окне сдвигается над полем ввода). В конце панели компактная подпись `by vold-dev` в том же спокойном тёмном стиле, без увеличения высоты блока (24 px); она же добавлена во всплывающую подсказку.
+Панель — компактная двухуровневая микро-карточка в стиле Material 3 Expressive справа от поля ввода чата в OpenCode Desktop, строго по высоте блока composer'а (не занимает отдельную полосу и не перекрывает кнопку отправки; в узком окне сдвигается над полем ввода). Фон карточки `rgba(255,255,255,.025)`, рамка `1px solid rgba(255,255,255,.07)`, скругление 12 px.
 
-- **Статус**: точка состояния и сокращённый IPv6-префикс WARP-выхода (например, `• 2a09:bac5:5155::/64`). Наведите курсор — подсказка с полным внешним IP, эпохой, размером пула WARP, числом ротаций, последней ротацией/ошибкой и cooldown.
+- **Верхний ряд (шапка)**: крошечная точка состояния, название `openvold` и спокойный полупрозрачный бейдж `by voldcore`.
+- **Нижний ряд (управление)**: сокращённый IPv6-префикс WARP-выхода (например, `2a09:bac5:...`) и две ровные кнопки-пилюли одинаковой высоты — **«Сменить IP»** и **«Авто»**.
 - **«Сменить IP»**: ручная ротация. Пока идёт смена — спиннер и «Меняю…», кнопки блокируются.
 - **«Авто»**: переключатель авто-ротации; когда включён, внутри кнопки горит маленькая зелёная точка без яркой заливки. Состояние сохраняется в `config.json.openvold.json` и переживает перезапуск.
-- Кнопки-пилюли высотой 24 px, скругление 999 px, шрифт 11.5 px: фон `rgba(255,255,255,.04)`, при наведении `rgba(255,255,255,.09)`, рамка `1px solid rgba(255,255,255,.08)`, текст `#d4d4d8`.
+- Кнопки-пилюли высотой 24 px, скругление 999 px, шрифт 11 px: фон `rgba(255,255,255,.04)`, при наведении `rgba(255,255,255,.09)`, рамка `1px solid rgba(255,255,255,.08)`, текст `#d4d4d8`. Наведите курсор на карточку — подсказка с полным внешним IP, эпохой, размером пула WARP, числом ротаций, последней ротацией/ошибкой и cooldown.
 
 Панель берёт адрес и токен из `options` записи плагина в `opencode.json`; сам токен лежит в `config.json.openvold.json`.
 
@@ -93,7 +94,7 @@ irm https://raw.githubusercontent.com/openvold-official/openvold/main/install.ps
 
 | Метод | Путь | Описание |
 | --- | --- | --- |
-| `GET` | `/healthz` | `{"ok":true,"author":"vold-dev","repo":"https://github.com/openvold-official/openvold"}` без авторизации. |
+| `GET` | `/healthz` | `{"ok":true,"author":"voldcore","repo":"https://github.com/voldcore/openvold"}` без авторизации. |
 | `GET` | `/status` | Состояние: `ready`, `auto`, `rotating`, `epoch`, `warp`, `egress`, счётчики ротаций, `last_rotate`, `last_reason`, `last_error`, `cooldown_seconds`. |
 | `POST` | `/rotate` | Ручная ротация WARP-выхода. `503`, если WARP выключен. |
 | `POST` | `/auto` | Тело `{"enabled": true|false}` (или `?enabled=true`). Включает/выключает «Авто». |
@@ -172,7 +173,7 @@ uninstall.ps1           удаление
 
 ## Автор
 
-**vold-dev** — https://github.com/openvold-official/openvold
+**voldcore** — https://github.com/voldcore/openvold
 
 ## Лицензия
 

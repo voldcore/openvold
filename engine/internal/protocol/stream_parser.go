@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/openvold-official/openvold/engine/internal/jsonutil"
+	"github.com/voldcore/openvold/engine/internal/jsonutil"
 )
 
 // bridgeStreamParser turns one upstream protocol's SSE events into bridge

@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/openvold-official/openvold/engine/internal/httpx"
-	"github.com/openvold-official/openvold/engine/internal/jsonutil"
+	"github.com/voldcore/openvold/engine/internal/httpx"
+	"github.com/voldcore/openvold/engine/internal/jsonutil"
 )
 
 // metadataDefaultURL is the OpenCode metadata endpoint, metadataRefresh the

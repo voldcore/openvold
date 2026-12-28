@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openvold-official/openvold/engine/internal/httpx"
+	"github.com/voldcore/openvold/engine/internal/httpx"
 )
 
 // errFreeTierIPBlocked reports that OpenCode's free gateway refused the request

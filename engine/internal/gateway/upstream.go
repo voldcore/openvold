@@ -18,13 +18,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openvold-official/openvold/engine/internal/config"
-	"github.com/openvold-official/openvold/engine/internal/httpx"
-	"github.com/openvold-official/openvold/engine/internal/identity"
-	"github.com/openvold-official/openvold/engine/internal/jsonutil"
-	"github.com/openvold-official/openvold/engine/internal/models"
-	wire "github.com/openvold-official/openvold/engine/internal/protocol"
-	"github.com/openvold-official/openvold/engine/internal/telemetry"
+	"github.com/voldcore/openvold/engine/internal/config"
+	"github.com/voldcore/openvold/engine/internal/httpx"
+	"github.com/voldcore/openvold/engine/internal/identity"
+	"github.com/voldcore/openvold/engine/internal/jsonutil"
+	"github.com/voldcore/openvold/engine/internal/models"
+	wire "github.com/voldcore/openvold/engine/internal/protocol"
+	"github.com/voldcore/openvold/engine/internal/telemetry"
 )
 
 // DebugKeyOverride pins one inference request to a single configured upstream

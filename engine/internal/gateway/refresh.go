@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/openvold-official/openvold/engine/internal/config"
-	modelcatalog "github.com/openvold-official/openvold/engine/internal/models"
+	"github.com/voldcore/openvold/engine/internal/config"
+	modelcatalog "github.com/voldcore/openvold/engine/internal/models"
 )
 
 const (
