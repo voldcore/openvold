@@ -2,7 +2,7 @@
 
 Headless-шлюз для бесплатных моделей OpenCode и панель управления прямо в **OpenCode Desktop** (официальный Electron-клиент 2.5.x, Windows).
 
-OpenVold — форк [jasonxu114514/opencode2api](https://github.com/jasonxu114514/opencode2api): Go-движок на `127.0.0.1:18080/v1`, локальный control API на `127.0.0.1:18081` и GUI-плагин `openvold-panel` с компактной панелью справа от поля ввода чата. Провайдер `openvold` добавляется в `opencode.json` автоматически, как и живой список моделей (включая `deepseek-v4.1-flash-free` с контекстом 200 000 и отображаемым именем «DeepSeek V4.1 Flash 1214»).
+OpenVold — Go-движок на `127.0.0.1:18080/v1`, локальный control API на `127.0.0.1:18081` и GUI-плагин `openvold-panel` с компактной панелью справа от поля ввода чата. Провайдер `openvold` добавляется в `opencode.json` автоматически, как и живой список моделей (включая `deepseek-v4.1-flash-free` с контекстом 200 000 и отображаемым именем «DeepSeek V4.1 Flash 1214»).
 
 ## Возможности
 
@@ -162,7 +162,7 @@ go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=dev" -o openvol
 ## Структура репозитория
 
 ```
-engine/                 Go-шлюз (форк opencode2api)
+engine/                 Go-шлюз
   cmd/openvold/         точка входа openvold.exe
   internal/             gateway, warp, identity, config, models, protocol, ...
 panel/                  GUI-плагин панели (openvold-panel)
@@ -177,4 +177,4 @@ uninstall.ps1           удаление
 
 ## Лицензия
 
-MIT. См. [LICENSE](LICENSE). Проект основан на [jasonxu114514/opencode2api](https://github.com/jasonxu114514/opencode2api).
+MIT. См. [LICENSE](LICENSE).
