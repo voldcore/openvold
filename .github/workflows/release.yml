@@ -1,0 +1,41 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force stage\panel | Out-Null
+          go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=${{ github.ref_name }}" -o stage\openvold.exe ./engine/cmd/openvold
+          Copy-Item panel\* stage\panel -Recurse -Force
+          Copy-Item install.ps1,uninstall.ps1,README.md,LICENSE stage\ -Force
+          Compress-Archive -Path stage\* -DestinationPath openvold_windows_amd64.zip -Force
+          $hash = (Get-FileHash openvold_windows_amd64.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  openvold_windows_amd64.zip" | Set-Content openvold_windows_amd64.zip.sha256 -Encoding ascii -NoNewline
+
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            openvold_windows_amd64.zip
+            openvold_windows_amd64.zip.sha256
+          generate_release_notes: true

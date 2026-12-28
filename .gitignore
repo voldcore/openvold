@@ -1,0 +1,9 @@
+openvold.exe
+dist/
+stage/
+*.zip
+*.sha256
+*.openvold.json
+logs/
+*.log
+*.bak
