@@ -10,7 +10,24 @@ var CONTROL_URL = "http://127.0.0.1:18081";
 var POLL_MS = 2000;
 var ERROR_FLASH_MS = 6000;
 var LAUNCH_COOLDOWN_MS = 15000;
+var DASHBOARD_COOLDOWN_MS = 1200;
 var lastLaunchAttemptAt = 0;
+var lastDashboardOpenAt = 0;
+
+function openDashboard(url) {
+  var now = Date.now();
+  if (now - lastDashboardOpenAt < DASHBOARD_COOLDOWN_MS) return;
+  lastDashboardOpenAt = now;
+  try {
+    var child = childProcess.spawn("cmd.exe", ["/d", "/s", "/c", "start", "", url], {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true
+    });
+    if (child && typeof child.unref === "function") child.unref();
+    if (child && typeof child.on === "function") child.on("error", function () {});
+  } catch (e) {}
+}
 
 function tryStartService() {
   var now = Date.now();
@@ -37,13 +54,15 @@ var CSS = [
   ".ovp-anchor{position:fixed;left:0;top:0;z-index:70;display:inline-flex;margin:0;padding:0;border:0;background:transparent;font-family:inherit;box-sizing:border-box;opacity:0;pointer-events:none;transition:opacity .16s ease;}",
   ".ovp-anchor.is-ready{opacity:1;pointer-events:auto;}",
   ".ovp-card{display:flex;flex-direction:column;gap:4px;box-sizing:border-box;width:242px;padding:5px 6px 5px 8px;border:1px solid rgba(255,255,255,.07);border-radius:12px;background:rgba(255,255,255,.025);box-shadow:0 1px 2px rgba(0,0,0,.16);user-select:none;}",
-  ".ovp-head{display:flex;align-items:center;gap:5px;min-width:0;height:16px;}",
+  ".ovp-head{display:flex;align-items:center;gap:5px;min-width:0;height:16px;cursor:pointer;border-radius:4px;outline:none;transition:opacity .15s ease;}",
+  ".ovp-head:hover .ovp-name{color:#efffbd;}",
+  ".ovp-head:focus-visible{box-shadow:0 0 0 1.5px #141218,0 0 0 3px rgba(217,255,0,.55);}",
   ".ovp-dot{width:6px;height:6px;border-radius:50%;flex:none;background:#7a7682;transition:background .2s ease,box-shadow .2s ease;}",
   ".ovp-dot.is-ok{background:#6dd58c;box-shadow:0 0 0 2.5px rgba(109,213,140,.14);}",
   ".ovp-dot.is-warn{background:#f2c46d;box-shadow:0 0 0 2.5px rgba(242,196,109,.16);animation:ovp-pulse 1.1s ease-in-out infinite;}",
   ".ovp-dot.is-err{background:#f2b8b5;box-shadow:0 0 0 2.5px rgba(242,184,181,.15);}",
   "@keyframes ovp-pulse{0%,100%{opacity:1;}50%{opacity:.45;}}",
-  ".ovp-name{font-size:11.5px;font-weight:600;line-height:1;letter-spacing:.01em;color:#e4e4e7;white-space:nowrap;flex:none;}",
+  ".ovp-name{font-size:11.5px;font-weight:600;line-height:1;letter-spacing:.01em;color:#e4e4e7;white-space:nowrap;flex:none;transition:color .15s ease;}",
   ".ovp-badge{display:inline-flex;align-items:center;height:16px;padding:0 6px;border:1px solid rgba(255,255,255,.05);border-radius:999px;background:rgba(255,255,255,.04);color:rgba(228,228,231,.56);font-size:9.5px;font-weight:500;line-height:1;letter-spacing:.015em;white-space:nowrap;flex:none;}",
   ".ovp-controls{display:flex;align-items:center;gap:4px;height:24px;min-width:0;}",
   ".ovp-ip{flex:1 1 auto;min-width:0;font-family:ui-monospace,'Cascadia Mono','Segoe UI Mono',Consolas,monospace;font-size:10.5px;font-weight:500;line-height:1;letter-spacing:-.01em;color:#a1a1aa;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;user-select:text;}",
@@ -119,7 +138,9 @@ function createPanel(options, ctxSignal) {
   wrap.setAttribute("data-openvold", "panel");
 
   var headEl = el("div", "ovp-head");
-  headEl.setAttribute("role", "status");
+  headEl.setAttribute("role", "button");
+  headEl.setAttribute("tabindex", "0");
+  headEl.setAttribute("aria-label", "openvold — открыть дашборд в браузере");
   var dotEl = el("span", "ovp-dot");
   var nameEl = el("span", "ovp-name", "openvold");
   var badgeEl = el("span", "ovp-badge", "by voldcore");
@@ -331,7 +352,7 @@ function createPanel(options, ctxSignal) {
     var tip = statusTitle(stateText);
     wrap.title = tip;
     card.title = tip;
-    headEl.title = tip;
+    headEl.title = tip + "\nКлик — открыть дашборд в браузере";
 
     var rotateDisabled = tokenMissing || !state.online || state.busy !== "" || !!(status && status.rotating);
     rotateBtn.disabled = rotateDisabled;
@@ -478,6 +499,22 @@ function createPanel(options, ctxSignal) {
       render();
     });
   }
+
+  function showDashboard() {
+    openDashboard(cfg.controlUrl + "/");
+  }
+
+  headEl.addEventListener("click", function (event) {
+    if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+    showDashboard();
+  });
+
+  headEl.addEventListener("keydown", function (event) {
+    if (!event) return;
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (typeof event.preventDefault === "function") event.preventDefault();
+    showDashboard();
+  });
 
   rotateBtn.addEventListener("click", function () {
     runAction("rotate", function () {

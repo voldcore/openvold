@@ -606,6 +606,24 @@ func (e *exit) ttfbCount() int {
 	return len(e.ttfbSeen)
 }
 
+// nodeMetrics returns the values shown for this exit in the dashboard pool
+// table: the connection-setup latency ("ping"), the median time to first byte
+// of upstream responses and how many TTFB samples back that median. Missing
+// measurements are reported as zero so callers can show a placeholder.
+func (e *exit) nodeMetrics() (pingMS, ttfbMS int64, samples int) {
+	pingMS = e.latency.Load() / int64(time.Millisecond)
+	e.ttfbMu.Lock()
+	defer e.ttfbMu.Unlock()
+	if len(e.ttfbSeen) > 0 {
+		ttfbMS = medianInt64(e.ttfbSeen) / int64(time.Millisecond)
+		return pingMS, ttfbMS, len(e.ttfbSeen)
+	}
+	if e.ttfbEWMA > 0 {
+		ttfbMS = e.ttfbEWMA / int64(time.Millisecond)
+	}
+	return pingMS, ttfbMS, 0
+}
+
 func medianInt64(values []int64) int64 {
 	sorted := append([]int64(nil), values...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i] < sorted[j] })

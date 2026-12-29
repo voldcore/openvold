@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/voldcore/openvold/engine/internal/config"
+	"github.com/voldcore/openvold/engine/internal/dashboard"
 	modelcatalog "github.com/voldcore/openvold/engine/internal/models"
 	"github.com/voldcore/openvold/engine/internal/oauth"
 	"github.com/voldcore/openvold/engine/internal/protocol"
@@ -82,6 +83,9 @@ type RuntimeController struct {
 	// recovery holds the persisted manual-rotation/auto-recovery state and the
 	// control token shared with the GUI panel.
 	recovery *Recovery
+	// stats is the persistent dashboard statistics store: token totals,
+	// request counts, saved 429s, TTFT and the recent request feed.
+	stats *dashboard.Store
 }
 
 // EffectiveListeners are the listener settings the running process actually
@@ -141,6 +145,14 @@ func RuntimeManager(root context.Context, configPath string, cfg config.Config, 
 	}
 	manager.rotation = rotationManager
 	manager.recovery = loadRecovery(recoveryStatePath(configPath), logger)
+	stats, statsErr := dashboard.Open(dashboard.DefaultPath(), logger)
+	if statsErr != nil {
+		if logger != nil {
+			logger.Warn("dashboard statistics store could not be opened; using in-memory statistics", "component", "dashboard", "event", "stats_open_failed", "error", statsErr)
+		}
+		stats, _ = dashboard.Open("", logger)
+	}
+	manager.stats = stats
 	runtime, err := manager.build(cfg)
 	if err != nil {
 		return nil, err
@@ -332,7 +344,7 @@ func (m *RuntimeController) Handler() http.Handler {
 		}
 		runtime.handler.ServeHTTP(w, r)
 	})
-	return telemetry.Middleware(m.monitor, m.logger, dynamic)
+	return telemetry.Middleware(m.monitor, m.logger, dynamic, m.observeRequest)
 }
 
 // Redact removes configured credentials from diagnostic output.
@@ -503,7 +515,7 @@ func (m *RuntimeController) Reload() (ApplyResult, error) {
 }
 
 // Shutdown stops the free-model availability checks and the current runtime's
-// background loops.
+// background loops, then flushes dashboard statistics to disk.
 func (m *RuntimeController) Shutdown() {
 	if m.availabilityCancel != nil {
 		m.availabilityCancel()
@@ -515,6 +527,9 @@ func (m *RuntimeController) Shutdown() {
 		m.warpPool.Close()
 		m.warpPool = nil
 		m.warpKey = ""
+	}
+	if m.stats != nil {
+		m.stats.Close()
 	}
 }
 
@@ -531,13 +546,15 @@ type ResourceSnapshot struct {
 
 // WarpStatus is the operator view of the WARP egress pool.
 type WarpStatus struct {
-	Enabled bool     `json:"enabled"`
-	Stack   string   `json:"stack"`
-	Size    int      `json:"size"`
-	Active  int      `json:"active"`
-	Standby int      `json:"standby"`
-	Cooling int      `json:"cooling"`
-	Egress  []string `json:"egress,omitempty"`
+	Enabled bool        `json:"enabled"`
+	Stack   string      `json:"stack"`
+	Prefix  string      `json:"prefix,omitempty"`
+	Size    int         `json:"size"`
+	Active  int         `json:"active"`
+	Standby int         `json:"standby"`
+	Cooling int         `json:"cooling"`
+	Egress  []string    `json:"egress,omitempty"`
+	Nodes   []warp.Node `json:"nodes,omitempty"`
 }
 
 // KeyStatus describes one upstream key by its display ID (its last five
@@ -627,9 +644,9 @@ func (m *RuntimeController) Resources() ResourceSnapshot {
 	if gateway.warp != nil {
 		snapshot := gateway.warp.Snapshot()
 		result.Warp = &WarpStatus{
-			Enabled: true, Stack: snapshot.Stack, Size: snapshot.Size,
+			Enabled: true, Stack: snapshot.Stack, Prefix: snapshot.Prefix, Size: snapshot.Size,
 			Active: snapshot.Active, Standby: snapshot.Standby, Cooling: snapshot.Cooling,
-			Egress: snapshot.Egress,
+			Egress: snapshot.Egress, Nodes: snapshot.Nodes,
 		}
 	}
 	return result

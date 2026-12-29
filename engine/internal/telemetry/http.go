@@ -51,7 +51,36 @@ type RequestMeta struct {
 	UsageReported  bool
 	AttemptOutcome string
 	Outcome        string
+	// RateLimitHits counts upstream 429 responses seen while serving the
+	// request, including those recovered by switching the egress.
+	RateLimitHits int
 }
+
+// Observation is the per-request summary handed to Middleware observers after
+// a request finishes. It carries the timing, token usage and rate-limit count
+// needed for persistent dashboard statistics without exposing credentials.
+type Observation struct {
+	Time          time.Time
+	Path          string
+	Status        int
+	DurationMS    int64
+	TTFTMS        int64
+	Success       bool
+	Model         string
+	ModelAlias    string
+	Tier          string
+	Proxy         string
+	InputTokens   uint64
+	OutputTokens  uint64
+	TotalTokens   uint64
+	RateLimitHits int
+	Outcome       string
+}
+
+// RequestObserver receives one Observation for every finished request handled
+// by Middleware. Observers must not block for long; they run on the request
+// goroutine after the response is complete.
+type RequestObserver func(Observation)
 
 // PlaygroundServerKey buckets admin Playground traffic, which authenticates
 // with whichever server key is enabled first and is not that caller's usage.
@@ -81,14 +110,22 @@ func MetaFromRequest(r *http.Request) *RequestMeta {
 // 200.
 type statusWriter struct {
 	http.ResponseWriter
-	status int
-	bytes  int64
+	status     int
+	bytes      int64
+	firstWrite time.Time
+}
+
+func (w *statusWriter) markFirstWrite() {
+	if w.firstWrite.IsZero() {
+		w.firstWrite = time.Now()
+	}
 }
 
 func (w *statusWriter) WriteHeader(status int) {
 	if w.status != 0 {
 		return
 	}
+	w.markFirstWrite()
 	w.status = status
 	w.ResponseWriter.WriteHeader(status)
 }
@@ -96,6 +133,8 @@ func (w *statusWriter) WriteHeader(status int) {
 func (w *statusWriter) Write(data []byte) (int, error) {
 	if w.status == 0 {
 		w.WriteHeader(http.StatusOK)
+	} else {
+		w.markFirstWrite()
 	}
 	n, err := w.ResponseWriter.Write(data)
 	w.bytes += int64(n)
@@ -105,6 +144,8 @@ func (w *statusWriter) Write(data []byte) (int, error) {
 func (w *statusWriter) Flush() {
 	if w.status == 0 {
 		w.WriteHeader(http.StatusOK)
+	} else {
+		w.markFirstWrite()
 	}
 	_ = http.NewResponseController(w.ResponseWriter).Flush()
 }
@@ -115,8 +156,8 @@ func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 // request, reusing one that is already present. When the handler returns it
 // records the request in monitor and logs it: at info level when it was routed
 // to an upstream channel, and always at debug level. /healthz bypasses all of
-// it.
-func Middleware(monitor *Metrics, logger *slog.Logger, next http.Handler) http.Handler {
+// it. Optional observers receive one Observation per finished request.
+func Middleware(monitor *Metrics, logger *slog.Logger, next http.Handler, observers ...RequestObserver) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/healthz" {
 			next.ServeHTTP(w, r)
@@ -153,6 +194,31 @@ func Middleware(monitor *Metrics, logger *slog.Logger, next http.Handler) http.H
 				"path", r.URL.Path, "status", status, "duration_ms", duration.Milliseconds(), "bytes", writer.bytes,
 				"request_id", meta.Request, "model", meta.Model, "model_alias", meta.ModelAlias, "tier", meta.Tier, "key_id", meta.KeyID,
 				"channel", meta.Channel, "anonymous", meta.Anonymous, "attempts", meta.Attempts, "stream", meta.Stream, "outcome", outcome)
+			if len(observers) == 0 {
+				return
+			}
+			success := requestSucceeded(status, meta)
+			ttftMS := int64(0)
+			if !writer.firstWrite.IsZero() {
+				ttftMS = max(writer.firstWrite.Sub(started).Milliseconds(), 1)
+			}
+			counts := tokenCounts(meta.Usage)
+			totalTokens := counts.Total
+			if totalTokens == 0 {
+				totalTokens = counts.Input + counts.Output
+			}
+			observation := Observation{
+				Time: time.Now().UTC(), Path: r.URL.Path, Status: status,
+				DurationMS: max(duration.Milliseconds(), 0), TTFTMS: ttftMS, Success: success,
+				Model: meta.Model, ModelAlias: meta.ModelAlias, Tier: meta.Tier, Proxy: meta.Proxy,
+				InputTokens: counts.Input, OutputTokens: counts.Output, TotalTokens: totalTokens,
+				RateLimitHits: meta.RateLimitHits, Outcome: outcome,
+			}
+			for _, observer := range observers {
+				if observer != nil {
+					observer(observation)
+				}
+			}
 		}()
 		next.ServeHTTP(writer, r)
 	})

@@ -1307,6 +1307,9 @@ func (g *Gateway) recordUpstreamAttempt(ctx context.Context, route models.Route,
 	if meta := telemetry.MetaFromContext(ctx); meta != nil {
 		meta.AttemptOutcome = outcome
 		meta.Protocol = route.Protocol
+		if resp != nil && resp.StatusCode == http.StatusTooManyRequests {
+			meta.RateLimitHits++
+		}
 		// Append a per-attempt leg (key:status:ms, with "anon" as the key
 		// on the anonymous lane) so the request log shows the whole attempt
 		// chain at a glance. Only the redacted key suffix is retained.

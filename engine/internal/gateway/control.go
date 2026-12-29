@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/voldcore/openvold/engine/internal/buildinfo"
+	"github.com/voldcore/openvold/engine/internal/dashboard"
 	"github.com/voldcore/openvold/engine/internal/identity"
 )
 
@@ -85,57 +86,69 @@ func (m *RuntimeController) ControlHandler() http.Handler {
 		}
 		writeControlJSON(w, http.StatusOK, m.ControlStatus())
 	}))
-	mux.HandleFunc("/rotate", m.controlAuth(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			writeControlError(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
-		}
-		runtime := m.current.Load()
-		if runtime == nil || runtime.gateway == nil || m.warpPool == nil {
-			writeControlError(w, http.StatusServiceUnavailable, "WARP egress is not enabled")
-			return
-		}
-		ctx, cancel := context.WithTimeout(r.Context(), 75*time.Second)
-		defer cancel()
-		rotated, err := m.recovery.Rotate(ctx, m.warpPool, "manual rotation")
-		if err != nil {
-			writeControlJSON(w, http.StatusBadGateway, map[string]any{
-				"ok":      false,
-				"error":   err.Error(),
-				"rotated": rotated,
-				"status":  m.ControlStatus(),
-			})
-			return
-		}
-		writeControlJSON(w, http.StatusOK, map[string]any{
-			"ok":      true,
+	mux.HandleFunc("/rotate", m.controlAuth(m.controlRotate))
+	mux.HandleFunc("/auto", m.controlAuth(m.controlAuto))
+	m.registerDashboardHandlers(mux)
+	mux.Handle("/", dashboard.Handler())
+	return controlCORS(mux)
+}
+
+// controlRotate handles a manual egress rotation. It is shared by the
+// token-protected /rotate control endpoint and the same-origin /api/rotate
+// endpoint used by the embedded dashboard.
+func (m *RuntimeController) controlRotate(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeControlError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	runtime := m.current.Load()
+	if runtime == nil || runtime.gateway == nil || m.warpPool == nil {
+		writeControlError(w, http.StatusServiceUnavailable, "WARP egress is not enabled")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 75*time.Second)
+	defer cancel()
+	rotated, err := m.recovery.Rotate(ctx, m.warpPool, "manual rotation")
+	if err != nil {
+		writeControlJSON(w, http.StatusBadGateway, map[string]any{
+			"ok":      false,
+			"error":   err.Error(),
 			"rotated": rotated,
 			"status":  m.ControlStatus(),
 		})
-	}))
-	mux.HandleFunc("/auto", m.controlAuth(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			writeControlError(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
-		}
-		body, err := io.ReadAll(io.LimitReader(r.Body, 4096))
-		if err != nil {
-			writeControlError(w, http.StatusBadRequest, "request body could not be read")
-			return
-		}
-		enabled, ok := parseAutoEnabled(r, body)
-		if !ok {
-			writeControlError(w, http.StatusBadRequest, "expected JSON body {\"enabled\": true|false}")
-			return
-		}
-		m.recovery.SetAuto(enabled)
-		writeControlJSON(w, http.StatusOK, map[string]any{
-			"ok":     true,
-			"auto":   enabled,
-			"status": m.ControlStatus(),
-		})
-	}))
-	return controlCORS(mux)
+		return
+	}
+	writeControlJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"rotated": rotated,
+		"status":  m.ControlStatus(),
+	})
+}
+
+// controlAuto handles enabling or disabling auto-rotation. It is shared by the
+// token-protected /auto control endpoint and the same-origin /api/auto endpoint
+// used by the embedded dashboard.
+func (m *RuntimeController) controlAuto(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeControlError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 4096))
+	if err != nil {
+		writeControlError(w, http.StatusBadRequest, "request body could not be read")
+		return
+	}
+	enabled, ok := parseAutoEnabled(r, body)
+	if !ok {
+		writeControlError(w, http.StatusBadRequest, "expected JSON body {\"enabled\": true|false}")
+		return
+	}
+	m.recovery.SetAuto(enabled)
+	writeControlJSON(w, http.StatusOK, map[string]any{
+		"ok":     true,
+		"auto":   enabled,
+		"status": m.ControlStatus(),
+	})
 }
 
 func (m *RuntimeController) controlAuth(next http.HandlerFunc) http.HandlerFunc {
@@ -166,6 +179,13 @@ func (m *RuntimeController) controlAuth(next http.HandlerFunc) http.HandlerFunc 
 
 func controlCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The embedded dashboard is served from the control listener itself:
+		// its pages and API are same-origin and must not inherit the permissive
+		// CORS policy meant for the token-authenticated panel endpoints.
+		if isDashboardPath(r.URL.Path) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
@@ -177,6 +197,10 @@ func controlCORS(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func isDashboardPath(path string) bool {
+	return path == "/" || strings.HasPrefix(path, "/assets/") || strings.HasPrefix(path, "/api/")
 }
 
 func parseAutoEnabled(r *http.Request, body []byte) (bool, bool) {

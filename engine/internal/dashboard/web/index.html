@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0B0D10">
+  <title>openvold — панель управления</title>
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+  <div class="ambient ambient-lime" aria-hidden="true"></div>
+  <div class="ambient ambient-orange" aria-hidden="true"></div>
+
+  <div class="app">
+    <header class="topbar reveal">
+      <a class="brand" href="/" aria-label="openvold — обновить дашборд">
+        <span class="brand-mark" aria-hidden="true"><span class="brand-core"></span></span>
+        <span class="brand-text">
+          <span class="brand-name">openvold</span>
+          <span class="brand-by">by voldcore</span>
+        </span>
+      </a>
+      <div class="topbar-meta">
+        <span class="live-pill" id="livePill" title="Автообновление каждые 1,5 секунды">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span id="liveText">LIVE</span>
+        </span>
+        <span class="version-pill" id="versionPill">v—</span>
+        <button class="icon-btn" id="refreshBtn" type="button" title="Обновить сейчас" aria-label="Обновить данные">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <section class="hero reveal">
+      <div class="hero-copy">
+        <p class="eyebrow">ЦЕНТР УПРАВЛЕНИЯ ШЛЮЗОМ</p>
+        <h1>Трафик, токены и <span>egress</span> в реальном времени</h1>
+        <p class="hero-sub">Локальная телеметрия openvold: каждый запрос, спасённые 429 и текущий WARP-пул.</p>
+      </div>
+      <div class="hero-chip" title="Активный IPv6-префикс текущего пула">
+        <span class="hero-chip-label">Активный IPv6 /64</span>
+        <strong id="heroPrefix">—</strong>
+        <span class="hero-chip-sub" id="heroPrefixSub">ожидание данных</span>
+      </div>
+    </section>
+
+    <section class="metrics" aria-label="Основные метрики">
+      <article class="metric metric-today metric-lime reveal">
+        <div class="metric-top">
+          <span class="metric-label">
+            <span class="metric-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 3v18M5 10l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            Токены сегодня
+          </span>
+          <span class="metric-tag">TODAY</span>
+        </div>
+        <div class="metric-value" id="todayTotal">0</div>
+        <div class="metric-foot">
+          <span class="mini-stat"><span class="tok-in-dot"></span>Вход <b id="todayIn">0</b></span>
+          <span class="mini-stat"><span class="tok-out-dot"></span>Выход <b id="todayOut">0</b></span>
+          <span class="mini-stat">Запросов <b id="todayRequests">0</b></span>
+        </div>
+      </article>
+
+      <article class="metric metric-alltime metric-orange reveal">
+        <div class="metric-top">
+          <span class="metric-label">
+            <span class="metric-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l3.2-4 3 2.4L19 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            Токены за всё время
+          </span>
+          <span class="metric-tag">ALL TIME</span>
+        </div>
+        <div class="metric-value" id="allTotal">0</div>
+        <div class="metric-foot">
+          <span class="mini-stat"><span class="tok-in-dot"></span>Вход <b id="allIn">0</b></span>
+          <span class="mini-stat"><span class="tok-out-dot"></span>Выход <b id="allOut">0</b></span>
+        </div>
+      </article>
+
+      <article class="metric metric-requests metric-neutral reveal">
+        <div class="metric-top">
+          <span class="metric-label">
+            <span class="metric-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            Запросов
+          </span>
+        </div>
+        <div class="metric-value" id="totalRequests">0</div>
+        <div class="metric-foot">
+          <span class="mini-stat">Сегодня <b id="todayReqSmall">0</b></span>
+          <span class="mini-stat">Ошибок <b id="totalErrors">0</b></span>
+        </div>
+      </article>
+
+      <article class="metric metric-saves metric-orange reveal">
+        <div class="metric-top">
+          <span class="metric-label">
+            <span class="metric-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 4.6-3.2 7.8-8 9-4.8-1.2-8-4.4-8-9V7l8-4zM9 12l2.2 2.2L15.5 10" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            Спасено от 429
+          </span>
+          <span class="metric-tag">AUTO</span>
+        </div>
+        <div class="metric-value" id="autoSaves">0</div>
+        <div class="metric-foot">
+          <span class="mini-stat">Сегодня <b id="todaySaves">0</b></span>
+          <span class="mini-stat">без обрыва стрима</span>
+        </div>
+      </article>
+
+      <article class="metric metric-ttft metric-lime reveal">
+        <div class="metric-top">
+          <span class="metric-label">
+            <span class="metric-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 7v5l3.2 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            Средний TTFT
+          </span>
+        </div>
+        <div class="metric-value"><span id="avgTtft">0</span><small>мс</small></div>
+        <div class="metric-foot">
+          <span class="mini-stat">Первый ответ · <b id="ttftSamples">0</b> замеров</span>
+        </div>
+      </article>
+    </section>
+
+    <main class="content-grid">
+      <section class="panel feed-panel reveal" aria-labelledby="feedTitle">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">LIVE FEED</p>
+            <h2 id="feedTitle">Последние запросы</h2>
+          </div>
+          <span class="count-pill" id="feedCount">0 / 50</span>
+        </div>
+        <div class="feed-head" aria-hidden="true">
+          <span>Время</span>
+          <span>Модель</span>
+          <span>IP-префикс</span>
+          <span>Токены</span>
+          <span>Ответ</span>
+          <span>Статус</span>
+        </div>
+        <div class="feed-scroll" id="feedScroll">
+          <div class="feed-list" id="feedList"></div>
+          <div class="empty" id="feedEmpty">
+            <span class="empty-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M4 17l5-5 4 3 7-8M4 21h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            <strong>Пока тихо</strong>
+            <span>Отправьте запрос через openvold — он появится здесь через пару секунд.</span>
+          </div>
+        </div>
+      </section>
+
+      <aside class="side-stack">
+        <section class="panel control-panel reveal" aria-labelledby="controlTitle">
+          <div class="panel-head">
+            <div>
+              <p class="eyebrow">EGRESS</p>
+              <h2 id="controlTitle">Смена IP и защита</h2>
+            </div>
+            <span class="state-pill is-off" id="autoState">Авто выкл</span>
+          </div>
+          <div class="prefix-box">
+            <span>Текущий префикс</span>
+            <strong id="poolPrefix">—</strong>
+            <div class="prefix-meta">
+              <span class="chip" id="stackChip">WARP</span>
+              <span class="chip" id="poolSizeChip">пул —</span>
+              <span class="chip" id="epochChip">epoch —</span>
+            </div>
+          </div>
+          <div class="action-row">
+            <button class="btn btn-filled" id="rotateBtn" type="button">
+              <span class="spinner" aria-hidden="true"></span>
+              <span id="rotateLabel">Сменить IP</span>
+            </button>
+            <button class="btn btn-tonal toggle" id="autoBtn" type="button" aria-pressed="false">
+              <span class="switch" aria-hidden="true"><span class="switch-knob"></span></span>
+              <span id="autoLabel">Авто</span>
+            </button>
+          </div>
+          <div class="control-foot">
+            <span id="lastRotate">Последняя ротация: —</span>
+            <button class="btn btn-text" id="resetBtn" type="button">Сбросить статистику</button>
+          </div>
+        </section>
+
+        <section class="panel pool-panel reveal" aria-labelledby="poolTitle">
+          <div class="panel-head">
+            <div>
+              <p class="eyebrow">WARP POOL</p>
+              <h2 id="poolTitle">Узлы пула</h2>
+            </div>
+            <span class="count-pill" id="nodeCount">0</span>
+          </div>
+          <div class="pool-chips" id="poolChips">
+            <span class="chip">активных <b id="poolActive">0</b></span>
+            <span class="chip">резерв <b id="poolStandby">0</b></span>
+            <span class="chip">остывает <b id="poolCooling">0</b></span>
+          </div>
+          <div class="node-list" id="nodeList"></div>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="footer">
+      <span>openvold · локальный шлюз на 127.0.0.1:18080 · control 127.0.0.1:18081</span>
+      <span><span id="footerUpdated">обновлено —</span> · <a href="https://github.com/voldcore/openvold" target="_blank" rel="noreferrer">github.com/voldcore/openvold</a></span>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <dialog id="resetDialog" aria-labelledby="resetTitle">
+    <form method="dialog" class="dialog-card">
+      <span class="dialog-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M5 7h14M9 7V5h6v2M8 7l1 12h6l1-12M10 11v5M14 11v5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <h2 id="resetTitle">Сбросить статистику?</h2>
+      <p>Будут обнулены токены, число запросов, счётчик спасённых 429, TTFT и лента последних запросов. Настройки WARP и авто-ротации останутся прежними.</p>
+      <div class="dialog-actions">
+        <button class="btn btn-tonal" value="cancel" id="resetCancelBtn" type="submit">Отмена</button>
+        <button class="btn btn-danger" value="confirm" id="resetConfirmBtn" type="submit">Сбросить</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

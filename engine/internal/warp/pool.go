@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"sort"
 	"sync"
 	"time"
 )
@@ -130,6 +131,20 @@ type Lease struct {
 	counted bool
 }
 
+// Node is one exit shown in the pool table: an active tunnel in use, an idle
+// standby tunnel, or a public egress prefix that is cooling down after an
+// upstream rejection. PingMS is the connection-setup latency; TTFBMS is the
+// median upstream time to first byte when samples exist.
+type Node struct {
+	Egress       string     `json:"egress,omitempty"`
+	Prefix       string     `json:"prefix,omitempty"`
+	State        string     `json:"state"`
+	PingMS       int64      `json:"ping_ms"`
+	TTFBMS       int64      `json:"ttfb_ms,omitempty"`
+	TTFBSamples  int        `json:"ttfb_samples,omitempty"`
+	CoolingUntil *time.Time `json:"cooling_until,omitempty"`
+}
+
 // Snapshot is a point-in-time view of a pool for health and admin reporting.
 type Snapshot struct {
 	Stack string
@@ -145,6 +160,10 @@ type Snapshot struct {
 	Standby int
 	Cooling int
 	Egress  []string
+	// Prefix is the public quota-scope prefix (/64 for IPv6, /32 for IPv4) of
+	// the first active exit, or of the first cooling prefix when none is active.
+	Prefix string
+	Nodes  []Node
 }
 
 // Options configure a WARP pool.
@@ -630,19 +649,54 @@ func (p *Pool) Rotate(ctx context.Context, reason string) (int, error) {
 	return len(old), nil
 }
 
-// Snapshot reports the pool's current capacity and the public egress address
-// of every active exit. It never exposes keys or device tokens.
+// Snapshot reports the pool's current capacity, the public egress address
+// of every active exit and the per-node ping and TTFB readings shown by the
+// dashboard. Cooling prefixes are listed as nodes with state "cooling". It
+// never exposes keys or device tokens.
 func (p *Pool) Snapshot() Snapshot {
+	now := time.Now()
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	snapshot := Snapshot{Stack: string(p.stack), Size: p.size, Preload: p.preload, Active: len(p.active), Cooling: len(p.cooling)}
-	for _, active := range p.active {
-		if active.idle() {
+	snapshot := Snapshot{Stack: string(p.stack), Size: p.size, Preload: p.preload, Active: len(p.active)}
+	active := append([]*exit(nil), p.active...)
+	cooling := make([]Node, 0, len(p.cooling))
+	for key, until := range p.cooling {
+		if !until.After(now) {
+			continue
+		}
+		node := Node{Prefix: key, State: "cooling"}
+		if end := until.UTC(); !end.IsZero() {
+			node.CoolingUntil = &end
+		}
+		cooling = append(cooling, node)
+	}
+	p.mu.Unlock()
+
+	snapshot.Cooling = len(cooling)
+	for _, item := range active {
+		idle := item.idle()
+		if idle {
 			snapshot.Standby++
 		}
-		if active.egress.IsValid() {
-			snapshot.Egress = append(snapshot.Egress, active.egress.String())
+		pingMS, ttfbMS, samples := item.nodeMetrics()
+		node := Node{Prefix: item.egressKey(), State: "active", PingMS: pingMS, TTFBMS: ttfbMS, TTFBSamples: samples}
+		if idle {
+			node.State = "standby"
 		}
+		if item.egress.IsValid() {
+			node.Egress = item.egress.String()
+			snapshot.Egress = append(snapshot.Egress, node.Egress)
+		}
+		if snapshot.Prefix == "" {
+			snapshot.Prefix = node.Prefix
+		}
+		snapshot.Nodes = append(snapshot.Nodes, node)
+	}
+	sort.Slice(cooling, func(i, j int) bool { return cooling[i].Prefix < cooling[j].Prefix })
+	for _, node := range cooling {
+		if snapshot.Prefix == "" {
+			snapshot.Prefix = node.Prefix
+		}
+		snapshot.Nodes = append(snapshot.Nodes, node)
 	}
 	return snapshot
 }
