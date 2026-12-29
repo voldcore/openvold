@@ -1,10 +1,37 @@
 "use strict";
 
 var Gui = require("@opencode/plugin/gui");
+var childProcess = require("child_process");
+var fs = require("fs");
+var os = require("os");
+var path = require("path");
 
 var CONTROL_URL = "http://127.0.0.1:18081";
 var POLL_MS = 2000;
 var ERROR_FLASH_MS = 6000;
+var LAUNCH_COOLDOWN_MS = 15000;
+var lastLaunchAttemptAt = 0;
+
+function tryStartService() {
+  var now = Date.now();
+  if (now - lastLaunchAttemptAt < LAUNCH_COOLDOWN_MS) return;
+  lastLaunchAttemptAt = now;
+  try {
+    var localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
+    var installDir = path.join(localAppData, "openvold");
+    var exePath = path.join(installDir, "openvold.exe");
+    var configPath = path.join(installDir, "config.json");
+    if (!fs.existsSync(exePath) || !fs.existsSync(configPath)) return;
+    var child = childProcess.spawn(exePath, ["-config", configPath], {
+      cwd: installDir,
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true
+    });
+    if (child && typeof child.unref === "function") child.unref();
+    if (child && typeof child.on === "function") child.on("error", function () {});
+  } catch (e) {}
+}
 
 var CSS = [
   ".ovp-anchor{position:fixed;left:0;top:0;z-index:70;display:inline-flex;margin:0;padding:0;border:0;background:transparent;font-family:inherit;box-sizing:border-box;opacity:0;pointer-events:none;transition:opacity .16s ease;}",
@@ -417,7 +444,8 @@ function createPanel(options, ctxSignal) {
       if (ctxSignal && ctxSignal.aborted) return;
       state.loaded = true;
       state.online = false;
-      state.error = error && error.message ? error.message : "сеть недоступна";
+      state.error = error && error.message ? error.message : "Нет связи";
+      tryStartService();
       render();
     });
   }

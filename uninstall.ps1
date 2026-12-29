@@ -30,9 +30,36 @@ if (Test-Path -LiteralPath $runKey) {
   try {
     if ($null -ne (Get-ItemProperty -Path $runKey -Name "OpenVold" -ErrorAction SilentlyContinue)) {
       Remove-ItemProperty -Path $runKey -Name "OpenVold" -ErrorAction SilentlyContinue
-      Write-Host "Удалён автозапуск OpenVold."
+      Write-Host "Removed HKCU Run autostart entry."
     }
   } catch {}
+}
+
+try {
+  $schtasks = Join-Path $env:SystemRoot "System32\schtasks.exe"
+  $null = & $schtasks /Query /TN "OpenVoldService" 2>&1
+  if ($LASTEXITCODE -eq 0) {
+    $delOutput = & $schtasks /Delete /TN "OpenVoldService" /F 2>&1
+    if ($LASTEXITCODE -eq 0) {
+      Write-Host "Removed Task Scheduler task OpenVoldService."
+    } else {
+      Write-Warning "Task Scheduler delete failed ($LASTEXITCODE): $($delOutput -join ' ')"
+    }
+  }
+} catch {
+  Write-Warning "Task Scheduler cleanup failed: $($_.Exception.Message)"
+}
+
+try {
+  $startupDir = [Environment]::GetFolderPath("Startup")
+  if (-not $startupDir) { $startupDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Startup" }
+  $shortcutPath = Join-Path $startupDir "openvold.lnk"
+  if (Test-Path -LiteralPath $shortcutPath) {
+    Remove-Item -LiteralPath $shortcutPath -Force
+    Write-Host "Removed Startup shortcut $shortcutPath."
+  }
+} catch {
+  Write-Warning "Startup shortcut cleanup failed: $($_.Exception.Message)"
 }
 
 if (Test-Path -LiteralPath $OpencodeConfig) {

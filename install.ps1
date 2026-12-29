@@ -448,6 +448,7 @@ if ($null -eq $ocConfig) { $ocConfig = [pscustomobject]@{} }
 
 Update-ProviderEntry -Config $ocConfig -ApiBaseUrl $ApiBase -ServerKey $serverKey -Models $models
 Update-PluginEntry -Config $ocConfig -PanelPath $panelPath -ControlUrlValue $ControlUrl -Token $controlToken
+$ocConfig | Add-Member -NotePropertyName "model" -NotePropertyValue "openvold/deepseek-v4.1-flash-free" -Force
 
 $newJson = $ocConfig | ConvertTo-Json -Depth 100
 $newJson | Out-Null
@@ -463,6 +464,46 @@ $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 New-Item -Path $runKey -Force | Out-Null
 $runValue = '"' + $exePath + '" -config "' + $configPath + '"'
 Set-ItemProperty -Path $runKey -Name "OpenVold" -Value $runValue
+Write-Host "Autostart: HKCU Run -> OpenVold"
+
+$taskName = "OpenVoldService"
+$taskCommand = '"' + $exePath + '" -config "' + $configPath + '"'
+$taskRegistered = $false
+try {
+  $schtasks = Join-Path $env:SystemRoot "System32\schtasks.exe"
+  $taskArgs = @("/Create", "/TN", $taskName, "/SC", "ONLOGON", "/RL", "LIMITED", "/F", "/TR", $taskCommand)
+  $taskOutput = & $schtasks @taskArgs 2>&1
+  if ($LASTEXITCODE -eq 0) {
+    $taskRegistered = $true
+    Write-Host "Autostart: Task Scheduler -> $taskName (ONLOGON, LIMITED)"
+  } else {
+    Write-Warning "Task Scheduler registration failed ($LASTEXITCODE): $($taskOutput -join ' ')"
+  }
+} catch {
+  Write-Warning "Task Scheduler registration failed: $($_.Exception.Message)"
+}
+
+try {
+  $startupDir = [Environment]::GetFolderPath("Startup")
+  if (-not $startupDir) { $startupDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Startup" }
+  New-Item -ItemType Directory -Force -Path $startupDir | Out-Null
+  $shortcutPath = Join-Path $startupDir "openvold.lnk"
+  $shell = New-Object -ComObject WScript.Shell
+  $shortcut = $shell.CreateShortcut($shortcutPath)
+  $shortcut.TargetPath = $exePath
+  $shortcut.Arguments = '-config "' + $configPath + '"'
+  $shortcut.WorkingDirectory = $InstallDir
+  $shortcut.WindowStyle = 7
+  $shortcut.Description = "openvold background service"
+  $shortcut.Save()
+  Write-Host "Autostart: Startup shortcut -> $shortcutPath"
+} catch {
+  Write-Warning "Startup shortcut creation failed: $($_.Exception.Message)"
+}
+
+if (-not $taskRegistered) {
+  Write-Warning "Task Scheduler entry unavailable; Startup shortcut and HKCU Run remain active."
+}
 Write-Host "Добавлен автозапуск: HKCU Run -> OpenVold"
 
 if (-not $NoRestart) {
