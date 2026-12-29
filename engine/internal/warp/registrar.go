@@ -20,8 +20,8 @@ import (
 )
 
 const (
-	// defaultRateLimitPause is the fixed pause after Cloudflare answers a
-	// registration with 429.
+	// defaultRateLimitPause is the pause used when Cloudflare answers a
+	// registration with 429 but gives no usable Retry-After value.
 	defaultRateLimitPause = 15 * time.Second
 	// minRegistrationInterval keeps new WARP device registrations at most one
 	// per three seconds so Cloudflare does not rate-limit the home address.
@@ -59,9 +59,20 @@ func registrationPause(err error) time.Duration {
 	return 0
 }
 
+// rateLimitedError reports a 429 from one registration host together with the
+// pause that host asked for.
+type rateLimitedError struct {
+	retryAfter time.Duration
+}
+
+func (e *rateLimitedError) Error() string {
+	return fmt.Sprintf("Cloudflare API HTTP 429 (retry after %s)", e.retryAfter.Round(time.Second))
+}
+
 const (
-	defaultAPIBase = "https://api.cloudflareclient.com/v0i1909051800"
-	defaultPeer    = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo="
+	defaultAPIBase   = "https://api.cloudflareclient.com/v0i1909051800"
+	alternateAPIBase = "https://zero-trust-client.cloudflareclient.com/v0a2158"
+	defaultPeer      = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo="
 )
 
 var fallbackEndpoints = []string{
@@ -84,18 +95,18 @@ type registration struct {
 }
 
 type registrar struct {
-	base        string
+	bases       []string
 	client      *http.Client
 	minInterval time.Duration
 
 	mu          sync.Mutex
-	blockedTill time.Time
+	blockedTill map[string]time.Time
 	nextAllowed time.Time
 }
 
 func newRegistrar() *registrar {
 	return &registrar{
-		base:        defaultAPIBase,
+		bases:       []string{defaultAPIBase, alternateAPIBase},
 		minInterval: minRegistrationInterval,
 		client: &http.Client{
 			Timeout:       30 * time.Second,
@@ -111,28 +122,66 @@ func newRegistrar() *registrar {
 	}
 }
 
-// blocked reports how much longer Cloudflare's last rate-limit answer keeps
-// new registrations out.
-func (r *registrar) blocked() time.Duration {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if wait := time.Until(r.blockedTill); wait > 0 {
-		return wait
+// hosts returns the registration endpoints in preference order: the default
+// API first, the zero-trust host second.
+func (r *registrar) hosts() []string {
+	if len(r.bases) != 0 {
+		return r.bases
 	}
-	return 0
+	return []string{defaultAPIBase, alternateAPIBase}
 }
 
-// pause records Cloudflare's rate-limit window. Existing windows only grow,
+// pickBase returns the first host in preference order that is not rate-limited.
+// When every host is blocked it returns the shortest remaining pause so the
+// caller can wait out the soonest recovery instead of the longest block.
+func (r *registrar) pickBase(bases []string) (string, bool, time.Duration) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now := time.Now()
+	var soonest time.Duration
+	for _, base := range bases {
+		until := r.blockedTill[base]
+		if !until.After(now) {
+			return base, true, 0
+		}
+		if wait := until.Sub(now); soonest == 0 || wait < soonest {
+			soonest = wait
+		}
+	}
+	return "", false, soonest
+}
+
+// pause records the rate-limit window for one host. Existing windows only grow,
 // so overlapping answers cannot shorten one another.
-func (r *registrar) pause(wait time.Duration) {
+func (r *registrar) pause(base string, wait time.Duration) {
 	if wait <= 0 {
-		return
+		wait = defaultRateLimitPause
+	}
+	if wait > maxRateLimitPause {
+		wait = maxRateLimitPause
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if until := time.Now().Add(wait); until.After(r.blockedTill) {
-		r.blockedTill = until
+	if r.blockedTill == nil {
+		r.blockedTill = make(map[string]time.Time)
 	}
+	if until := time.Now().Add(wait); until.After(r.blockedTill[base]) {
+		r.blockedTill[base] = until
+	}
+}
+
+// blocked reports how much longer the soonest rate-limited host stays blocked.
+func (r *registrar) blocked(bases []string) time.Duration {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now := time.Now()
+	var soonest time.Duration
+	for _, base := range bases {
+		if wait := r.blockedTill[base].Sub(now); wait > 0 && (soonest == 0 || wait < soonest) {
+			soonest = wait
+		}
+	}
+	return soonest
 }
 
 // reserveSlot waits until the next registration slice is free and claims it.
@@ -160,25 +209,24 @@ func (r *registrar) reserveSlot(ctx context.Context) error {
 }
 
 // register creates and enables one WARP device. Registrations are paced to at
-// most one new profile per minRegistrationInterval, and Cloudflare's 429
-// answer pauses the next attempt for defaultRateLimitPause. The pause is
-// recorded here and returned as an error so the pool schedules a background
-// retry instead of blocking inside the registration call.
+// most one new profile per minRegistrationInterval. When the default host
+// answers 429, the registration switches immediately to the zero-trust host
+// instead of waiting out the pause; once the default host's pause expires it is
+// preferred again. Only when every host is rate-limited does register return a
+// pause for the pool to wait out.
 func (r *registrar) register(ctx context.Context) (registration, error) {
-	if wait := r.blocked(); wait > 0 {
+	bases := r.hosts()
+	if _, ok, wait := r.pickBase(bases); !ok {
 		return registration{}, &registrationPausedError{retryAfter: wait, reason: "Cloudflare rate limit"}
 	}
 	if err := r.reserveSlot(ctx); err != nil {
 		return registration{}, err
 	}
-	if wait := r.blocked(); wait > 0 {
-		return registration{}, &registrationPausedError{retryAfter: wait, reason: "Cloudflare rate limit"}
-	}
 	privateKey, publicKey, err := wireGuardKeypair()
 	if err != nil {
 		return registration{}, err
 	}
-	request := map[string]string{
+	request := map[string]any{
 		"key":           publicKey,
 		"install_id":    "",
 		"fcm_token":     "",
@@ -186,39 +234,97 @@ func (r *registrar) register(ctx context.Context) (registration, error) {
 		"model":         "PC",
 		"serial_number": "",
 		"locale":        "en_US",
+		"warp_enabled":  true,
 	}
 	payload, err := json.Marshal(request)
 	if err != nil {
 		return registration{}, err
 	}
-	var created deviceEnvelope
-	if err := r.doJSON(ctx, http.MethodPost, "/reg", payload, "", &created); err != nil {
-		return registration{}, fmt.Errorf("create WARP device: %w", err)
+	var lastErr error
+	for i := 0; i < len(bases); i++ {
+		base, ok, wait := r.pickBase(bases)
+		if !ok {
+			if wait > 0 {
+				return registration{}, &registrationPausedError{retryAfter: wait, reason: "Cloudflare rate limit"}
+			}
+			break
+		}
+		created, err := r.createDevice(ctx, base, payload)
+		if err != nil {
+			var limited *rateLimitedError
+			if errors.As(err, &limited) {
+				r.pause(base, limited.retryAfter)
+				lastErr = &registrationPausedError{retryAfter: limited.retryAfter, reason: "Cloudflare rate limit"}
+				continue
+			}
+			lastErr = fmt.Errorf("create WARP device: %w", err)
+			continue
+		}
+		reg, err := r.completeDevice(ctx, base, created, privateKey, publicKey)
+		if err != nil {
+			var limited *rateLimitedError
+			if errors.As(err, &limited) {
+				r.pause(base, limited.retryAfter)
+				return registration{}, &registrationPausedError{retryAfter: limited.retryAfter, reason: "Cloudflare rate limit"}
+			}
+			return registration{}, err
+		}
+		return reg, nil
 	}
-	if created.Result.ID == "" || created.Result.Token == "" {
-		return registration{}, errors.New("create WARP device: response omitted id or token")
+	if wait := r.blocked(bases); wait > 0 {
+		return registration{}, &registrationPausedError{retryAfter: wait, reason: "Cloudflare rate limit"}
 	}
+	if lastErr == nil {
+		lastErr = errors.New("create WARP device: no registration endpoint available")
+	}
+	return registration{}, lastErr
+}
 
-	enabled, err := json.Marshal(map[string]bool{"warp_enabled": true})
-	if err != nil {
-		return registration{}, err
+func (r *registrar) createDevice(ctx context.Context, base string, payload []byte) (deviceResult, error) {
+	var created deviceEnvelope
+	if err := r.doJSON(ctx, base, http.MethodPost, "/reg", payload, "", &created); err != nil {
+		return deviceResult{}, err
 	}
-	var patched deviceEnvelope
-	if err := r.doJSON(ctx, http.MethodPatch, "/reg/"+created.Result.ID, enabled, created.Result.Token, &patched); err != nil {
-		return registration{}, fmt.Errorf("enable WARP device: %w", err)
+	device := created.device()
+	if device.ID == "" || device.Token == "" {
+		return deviceResult{}, errors.New("response omitted id or token")
 	}
-	var current deviceEnvelope
-	if err := r.doJSON(ctx, http.MethodGet, "/reg/"+created.Result.ID, nil, created.Result.Token, &current); err != nil {
-		return registration{}, fmt.Errorf("read WARP device: %w", err)
+	return device, nil
+}
+
+func (r *registrar) completeDevice(ctx context.Context, base string, created deviceResult, privateKey, publicKey string) (registration, error) {
+	current := created
+	if !current.WARPEnabled || !hasDeviceAddresses(current) {
+		if !current.WARPEnabled {
+			enabled, err := json.Marshal(map[string]bool{"warp_enabled": true})
+			if err != nil {
+				return registration{}, err
+			}
+			var patched deviceEnvelope
+			if err := r.doJSON(ctx, base, http.MethodPatch, "/reg/"+created.ID, enabled, created.Token, &patched); err != nil {
+				return registration{}, fmt.Errorf("enable WARP device: %w", err)
+			}
+		}
+		var fresh deviceEnvelope
+		if err := r.doJSON(ctx, base, http.MethodGet, "/reg/"+created.ID, nil, created.Token, &fresh); err != nil {
+			return registration{}, fmt.Errorf("read WARP device: %w", err)
+		}
+		current = fresh.device()
+		if current.ID == "" {
+			current.ID = created.ID
+		}
+		if current.Token == "" {
+			current.Token = created.Token
+		}
 	}
-	if !current.Result.WARPEnabled {
+	if !current.WARPEnabled {
 		return registration{}, errors.New("read WARP device: WARP is not enabled")
 	}
-	addresses := current.Result.Config.Interface.Addresses
+	addresses := current.Config.Interface.Addresses
 	var peerPublicKey, endpoint string
 	var endpoints []string
-	if len(current.Result.Config.Peers) != 0 {
-		peer := current.Result.Config.Peers[0]
+	if len(current.Config.Peers) != 0 {
+		peer := current.Config.Peers[0]
 		peerPublicKey = peer.PublicKey
 		bases := []string{peer.Endpoint.V4, peer.Endpoint.V6, peer.Endpoint.Host}
 		ports := []int{2408}
@@ -249,8 +355,8 @@ func (r *registrar) register(ctx context.Context) (registration, error) {
 		return registration{}, errors.New("read WARP device: config omitted both IP addresses")
 	}
 	return registration{
-		ID:            created.Result.ID,
-		Token:         created.Result.Token,
+		ID:            current.ID,
+		Token:         current.Token,
 		PrivateKey:    privateKey,
 		PublicKey:     publicKey,
 		AddressV4:     addresses.V4,
@@ -259,6 +365,10 @@ func (r *registrar) register(ctx context.Context) (registration, error) {
 		Endpoint:      endpoint,
 		Endpoints:     endpoints,
 	}, nil
+}
+
+func hasDeviceAddresses(device deviceResult) bool {
+	return device.Config.Interface.Addresses.V4 != "" || device.Config.Interface.Addresses.V6 != ""
 }
 
 func replaceEndpointPort(endpoint string, port int) string {
@@ -290,7 +400,7 @@ func uniqueEndpoints(endpoints []string) []string {
 	return result
 }
 
-func (r *registrar) doJSON(ctx context.Context, method, path string, body []byte, token string, target any) error {
+func (r *registrar) doJSON(ctx context.Context, base, method, path string, body []byte, token string, target any) error {
 	var lastErr error
 	for attempt := 0; attempt < 4; attempt++ {
 		if attempt > 0 {
@@ -307,7 +417,7 @@ func (r *registrar) doJSON(ctx context.Context, method, path string, body []byte
 		if body != nil {
 			reader = bytes.NewReader(body)
 		}
-		req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(r.base, "/")+path, reader)
+		req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(base, "/")+path, reader)
 		if err != nil {
 			return err
 		}
@@ -319,6 +429,9 @@ func (r *registrar) doJSON(ctx context.Context, method, path string, body []byte
 		}
 		resp, err := r.client.Do(req)
 		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			lastErr = err
 			continue
 		}
@@ -330,13 +443,7 @@ func (r *registrar) doJSON(ctx context.Context, method, path string, body []byte
 		}
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			if resp.StatusCode == http.StatusTooManyRequests {
-				// Cloudflare's rate limit becomes the pacing. Record the fixed
-				// 15-second pause and fail fast: sleeping here would hold the
-				// pool's create mutex and stall replacements. A longer
-				// Retry-After is ignored on purpose so a bad header cannot
-				// freeze registration for minutes.
-				r.pause(defaultRateLimitPause)
-				return &registrationPausedError{retryAfter: defaultRateLimitPause, reason: "Cloudflare rate limit"}
+				return &rateLimitedError{retryAfter: parseRetryAfter(resp)}
 			}
 			// Registration replies can echo device credentials. Retain the
 			// status for diagnostics without putting those replies into logs.
@@ -357,6 +464,35 @@ func (r *registrar) doJSON(ctx context.Context, method, path string, body []byte
 	return lastErr
 }
 
+// parseRetryAfter turns Cloudflare's Retry-After header into a bounded pause.
+func parseRetryAfter(resp *http.Response) time.Duration {
+	value := strings.TrimSpace(resp.Header.Get("Retry-After"))
+	if value == "" {
+		return defaultRateLimitPause
+	}
+	if seconds, err := strconv.Atoi(value); err == nil {
+		if seconds <= 0 {
+			return defaultRateLimitPause
+		}
+		wait := time.Duration(seconds) * time.Second
+		if wait > maxRateLimitPause {
+			wait = maxRateLimitPause
+		}
+		return wait
+	}
+	if when, err := http.ParseTime(value); err == nil {
+		wait := time.Until(when)
+		if wait <= 0 {
+			return defaultRateLimitPause
+		}
+		if wait > maxRateLimitPause {
+			wait = maxRateLimitPause
+		}
+		return wait
+	}
+	return defaultRateLimitPause
+}
+
 func wireGuardKeypair() (string, string, error) {
 	privateKey, err := ecdh.X25519().GenerateKey(rand.Reader)
 	if err != nil {
@@ -365,8 +501,19 @@ func wireGuardKeypair() (string, string, error) {
 	return base64.StdEncoding.EncodeToString(privateKey.Bytes()), base64.StdEncoding.EncodeToString(privateKey.PublicKey().Bytes()), nil
 }
 
+// deviceEnvelope accepts both reply shapes Cloudflare uses: the default API
+// wraps the device in {"result": ...}, while the zero-trust host returns the
+// device object at the top level.
 type deviceEnvelope struct {
-	Result deviceResult `json:"result"`
+	Result *deviceResult `json:"result"`
+	deviceResult
+}
+
+func (e deviceEnvelope) device() deviceResult {
+	if e.Result != nil {
+		return *e.Result
+	}
+	return e.deviceResult
 }
 
 type deviceResult struct {
