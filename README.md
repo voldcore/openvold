@@ -51,7 +51,7 @@ OpenVold — Go-движок на `127.0.0.1:18080/v1`, локальный contr
 irm https://raw.githubusercontent.com/voldcore/openvold/main/install.ps1 | iex
 ```
 
-Скачивает последний релиз с GitHub, проверяет SHA-256, ставит шлюз и панель, прописывает автозапуск и провайдера `openvold` с живым списком моделей, перезапускает OpenCode Desktop. Команда работает после публикации репозитория и релиза `v1.1.3`.
+Скачивает последний релиз с GitHub, проверяет SHA-256, ставит шлюз и панель, прописывает автозапуск и провайдера `openvold` с живым списком моделей, перезапускает OpenCode Desktop. Команда работает после публикации репозитория и релиза `v1.1.4`.
 
 ### Через OpenCode
 
@@ -75,7 +75,7 @@ irm https://raw.githubusercontent.com/voldcore/openvold/main/install.ps1 | iex
 
 | Параметр | Описание |
 | --- | --- |
-| `-Version v1.1.3` | Установить конкретный тег релиза (по умолчанию последний). |
+| `-Version v1.1.4` | Установить конкретный тег релиза (по умолчанию последний). |
 | `-InstallDir <путь>` | Папка установки (по умолчанию `%LOCALAPPDATA%\openvold`). |
 | `-OpencodeConfig <путь>` | Путь к `opencode.json` (по умолчанию `~\.config\opencode\opencode.json`). |
 | `-NoRestart` | Не перезапускать OpenCode Desktop. |
