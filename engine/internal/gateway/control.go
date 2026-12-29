@@ -200,6 +200,10 @@ func controlCORS(next http.Handler) http.Handler {
 }
 
 func isDashboardPath(path string) bool {
+	if path == "/api/open-dashboard" {
+		// The desktop panel calls this token-protected endpoint cross-origin.
+		return false
+	}
 	return path == "/" || strings.HasPrefix(path, "/assets/") || strings.HasPrefix(path, "/api/")
 }
 

@@ -10,24 +10,11 @@ var CONTROL_URL = "http://127.0.0.1:18081";
 var POLL_MS = 2000;
 var ERROR_FLASH_MS = 6000;
 var LAUNCH_COOLDOWN_MS = 15000;
-var DASHBOARD_COOLDOWN_MS = 1200;
+var STORAGE_VISIBLE = "openvold.panel.visible";
+var STORAGE_POSITION = "openvold.panel.position";
+var SESSION_MARK = "openvold.panel.session";
+var DRAG_THRESHOLD = 4;
 var lastLaunchAttemptAt = 0;
-var lastDashboardOpenAt = 0;
-
-function openDashboard(url) {
-  var now = Date.now();
-  if (now - lastDashboardOpenAt < DASHBOARD_COOLDOWN_MS) return;
-  lastDashboardOpenAt = now;
-  try {
-    var child = childProcess.spawn("cmd.exe", ["/d", "/s", "/c", "start", "", url], {
-      detached: true,
-      stdio: "ignore",
-      windowsHide: true
-    });
-    if (child && typeof child.unref === "function") child.unref();
-    if (child && typeof child.on === "function") child.on("error", function () {});
-  } catch (e) {}
-}
 
 function tryStartService() {
   var now = Date.now();
@@ -51,10 +38,14 @@ function tryStartService() {
 }
 
 var CSS = [
-  ".ovp-anchor{position:fixed;left:0;top:0;z-index:70;display:inline-flex;margin:0;padding:0;border:0;background:transparent;font-family:inherit;box-sizing:border-box;opacity:0;pointer-events:none;transition:opacity .16s ease;}",
-  ".ovp-anchor.is-ready{opacity:1;pointer-events:auto;}",
-  ".ovp-card{display:flex;flex-direction:column;gap:4px;box-sizing:border-box;width:242px;padding:5px 6px 5px 8px;border:1px solid rgba(255,255,255,.07);border-radius:12px;background:rgba(255,255,255,.025);box-shadow:0 1px 2px rgba(0,0,0,.16);user-select:none;}",
-  ".ovp-head{display:flex;align-items:center;gap:5px;min-width:0;height:16px;cursor:pointer;border-radius:4px;outline:none;transition:opacity .15s ease;}",
+  ".ovp-anchor{position:fixed;left:0;top:0;z-index:70;display:inline-flex;margin:0;padding:0;border:0;background:transparent;font-family:inherit;box-sizing:border-box;opacity:0;visibility:hidden;pointer-events:none;transform:translateY(6px);transition:opacity .18s ease,transform .18s ease,visibility 0s linear .18s;}",
+  ".ovp-anchor.is-open{opacity:1;visibility:visible;pointer-events:auto;transform:translateY(0);transition:opacity .18s ease,transform .18s ease,visibility 0s;}",
+  ".ovp-anchor.is-dragging{transition:none;}",
+  ".ovp-anchor.is-dragging .ovp-ip{user-select:none;}",
+  ".ovp-anchor.is-dragging .ovp-card,.ovp-anchor.is-dragging .ovp-head{cursor:grabbing;}",
+  ".ovp-card{display:flex;flex-direction:column;gap:4px;box-sizing:border-box;width:242px;padding:5px 6px 5px 8px;border:1px solid rgba(255,255,255,.07);border-radius:12px;background:rgba(255,255,255,.025);box-shadow:0 1px 2px rgba(0,0,0,.16);user-select:none;cursor:grab;touch-action:none;}",
+  ".ovp-head{display:flex;align-items:center;gap:5px;min-width:0;height:16px;cursor:pointer;border-radius:4px;outline:none;transition:opacity .15s ease,background .15s ease;}",
+  ".ovp-head:hover{background:rgba(255,255,255,.055);}",
   ".ovp-head:hover .ovp-name{color:#efffbd;}",
   ".ovp-head:focus-visible{box-shadow:0 0 0 1.5px #141218,0 0 0 3px rgba(217,255,0,.55);}",
   ".ovp-dot{width:6px;height:6px;border-radius:50%;flex:none;background:#7a7682;transition:background .2s ease,box-shadow .2s ease;}",
@@ -114,6 +105,44 @@ function shortAddress(value) {
   return addr;
 }
 
+function readPosition() {
+  try {
+    var raw = window.localStorage.getItem(STORAGE_POSITION);
+    if (!raw) return null;
+    var parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.x !== "number" || typeof parsed.y !== "number") return null;
+    if (!isFinite(parsed.x) || !isFinite(parsed.y)) return null;
+    return { x: parsed.x, y: parsed.y };
+  } catch (e) {
+    return null;
+  }
+}
+
+function savePosition(x, y) {
+  try {
+    window.localStorage.setItem(STORAGE_POSITION, JSON.stringify({ x: Math.round(x), y: Math.round(y) }));
+  } catch (e) {}
+}
+
+function saveVisible(value) {
+  try {
+    window.localStorage.setItem(STORAGE_VISIBLE, value ? "1" : "0");
+  } catch (e) {}
+}
+
+function initialOpenState() {
+  try {
+    if (!window.sessionStorage.getItem(SESSION_MARK)) {
+      window.sessionStorage.setItem(SESSION_MARK, "1");
+      window.localStorage.setItem(STORAGE_VISIBLE, "0");
+      return false;
+    }
+    return window.localStorage.getItem(STORAGE_VISIBLE) === "1";
+  } catch (e) {
+    return false;
+  }
+}
+
 function createPanel(options, ctxSignal) {
   var cfg = normalizeOptions(options);
   var disposed = false;
@@ -121,6 +150,11 @@ function createPanel(options, ctxSignal) {
   var flashTimer = null;
   var inflight = null;
   var action = null;
+  var open = false;
+  var userPos = readPosition();
+  var dragState = null;
+  var suppressClick = false;
+  var suppressTimer = null;
 
   var state = {
     loaded: false,
@@ -192,6 +226,8 @@ function createPanel(options, ctxSignal) {
 
   var placeTimer = null;
   var placePending = null;
+  var layoutObserver = null;
+  var observedLayout = [];
 
   function findComposer() {
     var editors = document.querySelectorAll('[contenteditable="true"],[contenteditable=""],textarea');
@@ -231,40 +267,96 @@ function createPanel(options, ctxSignal) {
     return (top + bottom) / 2;
   }
 
+  function findChatColumn(form) {
+    var chat = document.querySelector('[data-slot="session-chat-panel"]');
+    if (!chat || !chat.contains(form)) return null;
+    var rect = chat.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+    return rect;
+  }
+
+  function observeLayout(nodes) {
+    if (typeof ResizeObserver !== "function") return;
+    var changed = nodes.length !== observedLayout.length;
+    if (!changed) {
+      for (var i = 0; i < nodes.length; i++) {
+        if (nodes[i] !== observedLayout[i]) { changed = true; break; }
+      }
+    }
+    if (!layoutObserver) layoutObserver = new ResizeObserver(schedulePlace);
+    if (!changed) return;
+    for (var j = 0; j < observedLayout.length; j++) {
+      try { layoutObserver.unobserve(observedLayout[j]); } catch (e) {}
+    }
+    observedLayout = [];
+    for (var k = 0; k < nodes.length; k++) {
+      if (!nodes[k]) continue;
+      try { layoutObserver.observe(nodes[k]); observedLayout.push(nodes[k]); } catch (e) {}
+    }
+  }
+
+  function clampPosition(x, y) {
+    var edge = 8;
+    var w = wrap.offsetWidth || 242;
+    var h = wrap.offsetHeight || 56;
+    var maxX = Math.max(edge, window.innerWidth - w - edge);
+    var maxY = Math.max(edge, window.innerHeight - h - edge);
+    var cx = Math.min(Math.max(x, edge), maxX);
+    var cy = Math.min(Math.max(y, edge), maxY);
+    return { x: Math.round(cx), y: Math.round(cy) };
+  }
+
+  function applyPosition(x, y) {
+    wrap.style.left = x + "px";
+    wrap.style.top = y + "px";
+  }
+
   function place() {
     if (disposed || !document.body) return;
-    var form = findComposer();
-    if (!form) {
-      wrap.classList.remove("is-ready");
+    if (dragState && dragState.moved) return;
+    var w = wrap.offsetWidth || 242;
+    var h = wrap.offsetHeight || 56;
+    if (userPos) {
+      var saved = clampPosition(userPos.x, userPos.y);
+      applyPosition(saved.x, saved.y);
       return;
     }
-    var fr = form.getBoundingClientRect();
-    var h = wrap.offsetHeight || 56;
-    var w = wrap.offsetWidth || 242;
-    var gap = 12;
-    var edge = 8;
-    var x = fr.right + gap;
-    var y = bottomRowCenter(form, fr) - (h - 17);
-    if (fr.height >= h + 4) {
-      if (y < fr.top + 2) y = fr.top + 2;
-      if (y + h > fr.bottom - 2) y = fr.bottom - 2 - h;
+    var form = findComposer();
+    var chat = document.querySelector('[data-slot="session-chat-panel"]');
+    observeLayout([form, chat]);
+    var x;
+    var y;
+    if (form) {
+      var column = findChatColumn(form);
+      var fr = form.getBoundingClientRect();
+      var gap = 12;
+      var edge = 8;
+      var columnLeft = column ? column.left : 0;
+      var columnRight = column ? column.right : window.innerWidth - edge;
+      var beside = fr.right + gap + w <= columnRight;
+      if (!beside && fr.right + 6 + w <= columnRight) {
+        gap = 6;
+        beside = true;
+      }
+      if (beside) {
+        x = fr.right + gap;
+        y = bottomRowCenter(form, fr) - (h - 17);
+        if (fr.height >= h + 4) {
+          if (y < fr.top + 2) y = fr.top + 2;
+          if (y + h > fr.bottom - 2) y = fr.bottom - 2 - h;
+        }
+      } else {
+        x = fr.right - w;
+        y = fr.top - h - 8;
+      }
+      if (x < columnLeft + edge) x = columnLeft + edge;
+      if (x + w > columnRight) x = columnRight - w;
+    } else {
+      x = window.innerWidth - w - 16;
+      y = window.innerHeight - h - 96;
     }
-    if (x + w > window.innerWidth - edge) {
-      gap = 6;
-      edge = 4;
-      x = fr.right + gap;
-    }
-    if (x + w > window.innerWidth - edge) {
-      x = fr.right - w;
-      y = fr.top - h - 8;
-    }
-    if (x < edge) x = edge;
-    if (x + w > window.innerWidth - edge) x = Math.max(edge, window.innerWidth - w - edge);
-    if (y < edge) y = edge;
-    if (y + h > window.innerHeight - edge) y = Math.max(edge, window.innerHeight - h - edge);
-    wrap.style.left = Math.round(x) + "px";
-    wrap.style.top = Math.round(y) + "px";
-    wrap.classList.add("is-ready");
+    var clamped = clampPosition(x, y);
+    applyPosition(clamped.x, clamped.y);
   }
 
   function schedulePlace() {
@@ -273,6 +365,110 @@ function createPanel(options, ctxSignal) {
       placePending = null;
       place();
     }, 0);
+  }
+
+  function detachClickSwallow() {
+    window.removeEventListener("click", swallowClick, true);
+    if (suppressTimer) {
+      clearTimeout(suppressTimer);
+      suppressTimer = null;
+    }
+    suppressClick = false;
+  }
+
+  function swallowClick(event) {
+    if (event && typeof event.preventDefault === "function") event.preventDefault();
+    if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+    detachClickSwallow();
+  }
+
+  function setOpen(next, persist) {
+    if (disposed) return;
+    next = !!next;
+    if (!next && dragState) endDrag(null);
+    open = next;
+    if (open) place();
+    if (open) wrap.classList.add("is-open");
+    else wrap.classList.remove("is-open");
+    wrap.setAttribute("aria-hidden", open ? "false" : "true");
+    if (persist !== false) saveVisible(open);
+  }
+
+  function isToggleShortcut(event) {
+    return !!event && event.code === "KeyI" && event.altKey === true;
+  }
+
+  function onKeyDown(event) {
+    if (!isToggleShortcut(event)) return;
+    if (typeof event.preventDefault === "function") event.preventDefault();
+    if (typeof event.stopPropagation === "function") event.stopPropagation();
+    if (event.repeat) return;
+    setOpen(!open);
+  }
+
+  function onKeyUp(event) {
+    if (!isToggleShortcut(event)) return;
+    if (typeof event.preventDefault === "function") event.preventDefault();
+    if (typeof event.stopPropagation === "function") event.stopPropagation();
+  }
+
+  function onCardPointerDown(event) {
+    if (disposed || !open || dragState) return;
+    if (!event) return;
+    if (event.button !== undefined && event.button !== 0) return;
+    if (event.target && typeof event.target.closest === "function" && event.target.closest("button")) return;
+    detachClickSwallow();
+    var rect = wrap.getBoundingClientRect();
+    dragState = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: rect.left,
+      originY: rect.top,
+      x: rect.left,
+      y: rect.top,
+      moved: false,
+    };
+  }
+
+  function onPointerMove(event) {
+    if (!dragState || !event || event.pointerId !== dragState.pointerId) return;
+    var dx = event.clientX - dragState.startX;
+    var dy = event.clientY - dragState.startY;
+    if (!dragState.moved) {
+      if (Math.abs(dx) < DRAG_THRESHOLD && Math.abs(dy) < DRAG_THRESHOLD) return;
+      dragState.moved = true;
+      wrap.classList.add("is-dragging");
+      try { card.setPointerCapture(event.pointerId); } catch (e) {}
+    }
+    if (typeof event.preventDefault === "function") event.preventDefault();
+    var next = clampPosition(dragState.originX + dx, dragState.originY + dy);
+    dragState.x = next.x;
+    dragState.y = next.y;
+    applyPosition(next.x, next.y);
+  }
+
+  function endDrag(event) {
+    if (!dragState) return;
+    if (event && event.pointerId !== undefined && event.pointerId !== dragState.pointerId) return;
+    var state = dragState;
+    dragState = null;
+    wrap.classList.remove("is-dragging");
+    try {
+      if (card.hasPointerCapture && card.hasPointerCapture(state.pointerId)) card.releasePointerCapture(state.pointerId);
+    } catch (e) {}
+    if (!state.moved) return;
+    userPos = clampPosition(state.x, state.y);
+    applyPosition(userPos.x, userPos.y);
+    savePosition(userPos.x, userPos.y);
+    suppressClick = true;
+    window.addEventListener("click", swallowClick, true);
+    if (suppressTimer) clearTimeout(suppressTimer);
+    suppressTimer = setTimeout(function () {
+      suppressTimer = null;
+      window.removeEventListener("click", swallowClick, true);
+      suppressClick = false;
+    }, 120);
   }
 
   function statusTitle(stateLabel) {
@@ -352,7 +548,7 @@ function createPanel(options, ctxSignal) {
     var tip = statusTitle(stateText);
     wrap.title = tip;
     card.title = tip;
-    headEl.title = tip + "\nКлик — открыть дашборд в браузере";
+    headEl.title = tip + "\nКлик — открыть дашборд в браузере · Перетащите карточку, чтобы переместить";
 
     var rotateDisabled = tokenMissing || !state.online || state.busy !== "" || !!(status && status.rotating);
     rotateBtn.disabled = rotateDisabled;
@@ -501,11 +697,22 @@ function createPanel(options, ctxSignal) {
   }
 
   function showDashboard() {
-    openDashboard(cfg.controlUrl + "/");
+    if (!cfg.token) {
+      setFlashError("Нет токена control API");
+      render();
+      return;
+    }
+    runAction("open", function () {
+      return request("POST", "/api/open-dashboard", undefined, 8000, true);
+    });
   }
 
   headEl.addEventListener("click", function (event) {
     if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+    if (suppressClick) {
+      if (event && typeof event.preventDefault === "function") event.preventDefault();
+      return;
+    }
     showDashboard();
   });
 
@@ -568,6 +775,20 @@ function createPanel(options, ctxSignal) {
       clearTimeout(placePending);
       placePending = null;
     }
+    if (layoutObserver) {
+      layoutObserver.disconnect();
+      layoutObserver = null;
+      observedLayout = [];
+    }
+    detachClickSwallow();
+    dragState = null;
+    wrap.classList.remove("is-dragging");
+    wrap.removeEventListener("pointerdown", onCardPointerDown);
+    window.removeEventListener("pointermove", onPointerMove, true);
+    window.removeEventListener("pointerup", endDrag, true);
+    window.removeEventListener("pointercancel", endDrag, true);
+    window.removeEventListener("keydown", onKeyDown, true);
+    window.removeEventListener("keyup", onKeyUp, true);
     window.removeEventListener("resize", schedulePlace);
     window.removeEventListener("scroll", schedulePlace, true);
     if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
@@ -576,14 +797,24 @@ function createPanel(options, ctxSignal) {
     if (ctxSignal) ctxSignal.removeEventListener("abort", onSignalAbort);
   }
 
+  open = initialOpenState();
   render();
   startPolling();
   if (cfg.token) refresh();
 
   if (!disposed && document.body) {
     document.body.appendChild(wrap);
+    wrap.addEventListener("pointerdown", onCardPointerDown);
+    window.addEventListener("pointermove", onPointerMove, true);
+    window.addEventListener("pointerup", endDrag, true);
+    window.addEventListener("pointercancel", endDrag, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
     window.addEventListener("resize", schedulePlace);
     window.addEventListener("scroll", schedulePlace, true);
+    place();
+    wrap.setAttribute("aria-hidden", open ? "false" : "true");
+    if (open) wrap.classList.add("is-open");
     placeTimer = setInterval(function () {
       if (!disposed && document.visibilityState !== "hidden") place();
     }, 600);

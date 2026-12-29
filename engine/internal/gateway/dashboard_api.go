@@ -42,6 +42,7 @@ func (m *RuntimeController) registerDashboardHandlers(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("/api/rotate", dashboardGuard(m.controlRotate))
 	mux.HandleFunc("/api/auto", dashboardGuard(m.controlAuto))
+	mux.HandleFunc("/api/open-dashboard", m.controlAuth(m.controlOpenDashboard))
 	mux.HandleFunc("/api/stats/reset", dashboardGuard(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			writeControlError(w, http.StatusMethodNotAllowed, "method not allowed")
