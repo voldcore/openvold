@@ -1066,43 +1066,16 @@ body {
 
 .control-foot {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
   margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
 }
 
 .control-foot > span {
   color: var(--muted-2);
   font-size: 10.5px;
   line-height: 1.4;
-}
-
-.btn-text {
-  height: 32px;
-  padding: 0 12px;
-  border-color: var(--line);
-  background: transparent;
-  color: var(--muted);
-  font-size: 10.5px;
-  font-weight: 600;
-}
-
-.btn-text:hover:not(:disabled) {
-  color: #ffc2bd;
-  border-color: rgba(255, 107, 98, 0.28);
-  background: rgba(255, 107, 98, 0.08);
-}
-
-.btn-danger {
-  color: #fff4f2;
-  background: linear-gradient(135deg, #ff4d1d, #d93810);
-  box-shadow: 0 10px 26px rgba(255, 77, 29, 0.2);
-}
-
-.btn-danger:hover:not(:disabled) {
-  background: linear-gradient(135deg, #ff6238, #e84216);
 }
 
 .pool-chips {
@@ -1278,82 +1251,6 @@ body {
 
 .toast.is-error {
   border-color: rgba(255, 107, 98, 0.42);
-}
-
-dialog {
-  max-width: min(430px, calc(100vw - 32px));
-  padding: 0;
-  border: none;
-  border-radius: 28px;
-  background: transparent;
-  color: var(--text);
-}
-
-dialog::backdrop {
-  background: rgba(4, 6, 8, 0.72);
-  backdrop-filter: blur(7px);
-}
-
-.dialog-card {
-  padding: 26px;
-  border: 1px solid var(--line-strong);
-  border-radius: 28px;
-  background: linear-gradient(155deg, #1a1f27, #12161c);
-  box-shadow: var(--shadow);
-  animation: dialogIn 0.28s var(--ease) both;
-}
-
-@keyframes dialogIn {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.dialog-icon {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  margin-bottom: 16px;
-  border: 1px solid rgba(255, 77, 29, 0.24);
-  border-radius: 18px;
-  background: rgba(255, 77, 29, 0.12);
-  color: var(--orange);
-}
-
-.dialog-icon svg {
-  width: 22px;
-  height: 22px;
-}
-
-.dialog-card h2 {
-  margin: 0 0 10px;
-  font-size: 23px;
-  letter-spacing: -0.04em;
-}
-
-.dialog-card p {
-  margin: 0 0 22px;
-  color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1.55;
-}
-
-.dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 9px;
-}
-
-.dialog-actions .btn {
-  height: 42px;
-  padding: 0 18px;
-  font-size: 12.5px;
 }
 
 @media (max-width: 1220px) {

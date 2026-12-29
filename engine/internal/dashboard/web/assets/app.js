@@ -57,15 +57,13 @@
     autoBtn: byId("autoBtn"),
     autoLabel: byId("autoLabel"),
     lastRotate: byId("lastRotate"),
-    resetBtn: byId("resetBtn"),
     nodeCount: byId("nodeCount"),
     poolActive: byId("poolActive"),
     poolStandby: byId("poolStandby"),
     poolCooling: byId("poolCooling"),
     nodeList: byId("nodeList"),
     footerUpdated: byId("footerUpdated"),
-    toast: byId("toast"),
-    resetDialog: byId("resetDialog")
+    toast: byId("toast")
   };
 
   function toNumber(value) {
@@ -390,7 +388,6 @@
     el.rotateLabel.textContent = busy === "rotate" ? "Меняю IP…" : "Сменить IP";
     el.autoBtn.disabled = offline || busy !== "";
     el.autoLabel.textContent = "Авто";
-    el.resetBtn.disabled = offline || busy !== "";
 
     if (el.stackChip) el.stackChip.textContent = warp && warp.enabled ? String(warp.stack || "warp").toUpperCase() : "WARP —";
     if (el.poolSizeChip) el.poolSizeChip.textContent = warp && warp.enabled ? "пул " + toNumber(warp.size) : "пул —";
@@ -483,27 +480,6 @@
     renderPool(data.warp);
   }
 
-  function resetStats() {
-    if (state.busy || !state.online) return;
-    state.busy = "reset";
-    render();
-    api("/api/stats/reset", { method: "POST" }, 10000).then(function (payload) {
-      if (payload && payload.stats) {
-        state.data = payload.stats;
-        state.feedKeys = [];
-        state.feedSignature = "";
-        render();
-      }
-      toast("Статистика сброшена", "is-ok");
-    }).catch(function (error) {
-      toast("Не удалось сбросить статистику: " + (error && error.message ? error.message : "ошибка"), "is-error");
-    }).finally(function () {
-      state.busy = "";
-      render();
-      refresh(false);
-    });
-  }
-
   function rotateIP() {
     if (state.busy || !state.online) return;
     state.busy = "rotate";
@@ -545,24 +521,6 @@
 
   el.rotateBtn.addEventListener("click", rotateIP);
   el.autoBtn.addEventListener("click", toggleAuto);
-
-  el.resetBtn.addEventListener("click", function () {
-    if (state.busy || !state.online) return;
-    if (el.resetDialog && typeof el.resetDialog.showModal === "function") {
-      el.resetDialog.returnValue = "";
-      el.resetDialog.showModal();
-    } else if (window.confirm("Сбросить статистику?")) {
-      resetStats();
-    }
-  });
-
-  if (el.resetDialog) {
-    el.resetDialog.addEventListener("close", function () {
-      var confirmed = el.resetDialog.returnValue === "confirm";
-      el.resetDialog.returnValue = "";
-      if (confirmed) resetStats();
-    });
-  }
 
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "visible") refresh(false);

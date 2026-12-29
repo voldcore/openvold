@@ -68,3 +68,32 @@ func TestHandlerIndexReferencesLocalAssetsOnly(t *testing.T) {
 		t.Fatalf("index references external resources")
 	}
 }
+
+func TestHandlerDoesNotExposeResetControl(t *testing.T) {
+	cases := []struct {
+		path      string
+		forbidden []string
+	}{
+		{
+			path:      "/",
+			forbidden: []string{"Сбросить статистику", "resetBtn", "resetDialog", "resetTitle"},
+		},
+		{
+			path:      "/assets/app.js",
+			forbidden: []string{"/api/stats/reset", "resetStats", "resetBtn", "resetDialog"},
+		},
+	}
+	for _, tc := range cases {
+		recorder := httptest.NewRecorder()
+		Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, tc.path, nil))
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d, want %d", tc.path, recorder.Code, http.StatusOK)
+		}
+		body := recorder.Body.String()
+		for _, forbidden := range tc.forbidden {
+			if strings.Contains(body, forbidden) {
+				t.Fatalf("GET %s still exposes reset UI marker %q", tc.path, forbidden)
+			}
+		}
+	}
+}
