@@ -20,10 +20,12 @@ import (
 )
 
 const (
-	// defaultRateLimitPause is used when Cloudflare answers a registration
-	// with 429 but omits Retry-After. It matches the historical registration
-	// cadence.
-	defaultRateLimitPause = 12 * time.Second
+	// defaultRateLimitPause is the fixed pause after Cloudflare answers a
+	// registration with 429.
+	defaultRateLimitPause = 15 * time.Second
+	// minRegistrationInterval keeps new WARP device registrations at most one
+	// per three seconds so Cloudflare does not rate-limit the home address.
+	minRegistrationInterval = 3 * time.Second
 	// maxRateLimitPause bounds how long a rate-limit answer can keep new
 	// registrations out. A larger server value is clamped so a bad header
 	// cannot freeze the pool for hours.
@@ -82,16 +84,19 @@ type registration struct {
 }
 
 type registrar struct {
-	base   string
-	client *http.Client
+	base        string
+	client      *http.Client
+	minInterval time.Duration
 
 	mu          sync.Mutex
 	blockedTill time.Time
+	nextAllowed time.Time
 }
 
 func newRegistrar() *registrar {
 	return &registrar{
-		base: defaultAPIBase,
+		base:        defaultAPIBase,
+		minInterval: minRegistrationInterval,
 		client: &http.Client{
 			Timeout:       30 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -130,12 +135,42 @@ func (r *registrar) pause(wait time.Duration) {
 	}
 }
 
-// register creates and enables one WARP device. Registrations are not paced by
-// a fixed gap: the pool registers in the background while traffic is served.
-// Cloudflare's own 429/Retry-After answer becomes the pacing instead — it is
-// recorded here and the caller retries when the window ends, so a rate limit
-// never blocks registration behind a long sleep.
+// reserveSlot waits until the next registration slice is free and claims it.
+// The spacing is start-to-start: a failed attempt also consumes its slot, so
+// retries cannot hammer Cloudflare faster than one new profile per interval.
+func (r *registrar) reserveSlot(ctx context.Context) error {
+	for {
+		r.mu.Lock()
+		now := time.Now()
+		wait := time.Until(r.nextAllowed)
+		if wait <= 0 {
+			r.nextAllowed = now.Add(r.minInterval)
+			r.mu.Unlock()
+			return nil
+		}
+		r.mu.Unlock()
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
+// register creates and enables one WARP device. Registrations are paced to at
+// most one new profile per minRegistrationInterval, and Cloudflare's 429
+// answer pauses the next attempt for defaultRateLimitPause. The pause is
+// recorded here and returned as an error so the pool schedules a background
+// retry instead of blocking inside the registration call.
 func (r *registrar) register(ctx context.Context) (registration, error) {
+	if wait := r.blocked(); wait > 0 {
+		return registration{}, &registrationPausedError{retryAfter: wait, reason: "Cloudflare rate limit"}
+	}
+	if err := r.reserveSlot(ctx); err != nil {
+		return registration{}, err
+	}
 	if wait := r.blocked(); wait > 0 {
 		return registration{}, &registrationPausedError{retryAfter: wait, reason: "Cloudflare rate limit"}
 	}
@@ -295,18 +330,13 @@ func (r *registrar) doJSON(ctx context.Context, method, path string, body []byte
 		}
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			if resp.StatusCode == http.StatusTooManyRequests {
-				// Cloudflare's own limit becomes the pacing. Record it and fail
-				// fast: sleeping here would hold the pool's create mutex and
-				// stall replacements for the whole window.
-				pause := parseRetryAfter(resp.Header.Get("Retry-After"))
-				if pause <= 0 {
-					pause = defaultRateLimitPause
-				}
-				if pause > maxRateLimitPause {
-					pause = maxRateLimitPause
-				}
-				r.pause(pause)
-				return &registrationPausedError{retryAfter: pause, reason: "Cloudflare rate limit"}
+				// Cloudflare's rate limit becomes the pacing. Record the fixed
+				// 15-second pause and fail fast: sleeping here would hold the
+				// pool's create mutex and stall replacements. A longer
+				// Retry-After is ignored on purpose so a bad header cannot
+				// freeze registration for minutes.
+				r.pause(defaultRateLimitPause)
+				return &registrationPausedError{retryAfter: defaultRateLimitPause, reason: "Cloudflare rate limit"}
 			}
 			// Registration replies can echo device credentials. Retain the
 			// status for diagnostics without putting those replies into logs.
@@ -333,20 +363,6 @@ func wireGuardKeypair() (string, string, error) {
 		return "", "", err
 	}
 	return base64.StdEncoding.EncodeToString(privateKey.Bytes()), base64.StdEncoding.EncodeToString(privateKey.PublicKey().Bytes()), nil
-}
-
-func parseRetryAfter(value string) time.Duration {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return 0
-	}
-	if seconds, err := strconv.Atoi(value); err == nil && seconds > 0 {
-		return time.Duration(seconds) * time.Second
-	}
-	if at, err := http.ParseTime(value); err == nil && at.After(time.Now()) {
-		return time.Until(at)
-	}
-	return 0
 }
 
 type deviceEnvelope struct {

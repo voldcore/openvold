@@ -76,10 +76,10 @@ type ReasoningConfig struct {
 // WarpConfig controls the optional Cloudflare WARP egress. While enabled,
 // free-model traffic on the anonymous lane and the free Zen-key fallback is
 // sent through a userspace WireGuard tunnel instead of any configured proxy.
-// PoolSize is the number of registered WARP exits kept warm (the last one is
-// held as hot standby); Stack selects the tunnel's address family. Initialization
-// is fail-closed: a configuration that enables WARP is rejected when no exit
-// can be established.
+// PoolSize is the number of registered WARP exits kept hot (one in work, the
+// rest as immediate standbys for 429 replacement); Stack selects the tunnel's
+// address family. Initialization is fail-closed: a configuration that enables
+// WARP is rejected when no exit can be established.
 type WarpConfig struct {
 	Enabled       bool   `json:"enabled"`
 	PoolSize      int    `json:"pool_size,omitempty"`
@@ -95,7 +95,7 @@ type WarpConfig struct {
 // Normalize fills the defaults and canonicalizes the stack name.
 func (w *WarpConfig) Normalize() error {
 	if w.PoolSize == 0 {
-		w.PoolSize = 2
+		w.PoolSize = warp.DefaultPoolSize
 	}
 	if strings.TrimSpace(w.Stack) == "" {
 		w.Stack = string(warp.DefaultStack)
@@ -352,7 +352,7 @@ func Load(path string) (Config, error) {
 	cfg := Config{
 		Listen:      "127.0.0.1:8080",
 		Anonymous:   false,
-		Warp:        WarpConfig{PoolSize: 2, Stack: string(warp.DefaultStack)},
+		Warp:        WarpConfig{PoolSize: warp.DefaultPoolSize, Stack: string(warp.DefaultStack)},
 		Upstream:    UpstreamConfig{Zen: "https://opencode.ai/zen", Go: "https://opencode.ai/zen/go", Anonymous: "https://opencode.ai/inference"},
 		Retry:       RetryConfig{MaxAttempts: 3, TimeoutSeconds: 300, StreamResumeMaxAttempts: 1, StreamResumeTimeout: 60},
 		Models:      ModelsConfig{RefreshSeconds: 300, Protocols: map[string]string{}},

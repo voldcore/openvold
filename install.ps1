@@ -361,7 +361,7 @@ if (-not (Test-Path -LiteralPath $configPath)) {
     go_keys      = @()
     anonymous    = $true
     keys_direct  = $false
-    warp         = [ordered]@{ enabled = $true; pool_size = 5; stack = "ipv6"; proxy_fallback = $true }
+    warp         = [ordered]@{ enabled = $true; pool_size = 3; stack = "ipv6"; proxy_fallback = $true }
     proxies      = @("direct")
     retry        = [ordered]@{ max_attempts = 3; timeout_seconds = 300 }
     models       = [ordered]@{ refresh_seconds = 300 }
@@ -387,6 +387,15 @@ if (-not (Test-Path -LiteralPath $configPath)) {
   }
   $existingListen = [string](Get-ConfigValue -Object $existingConfig -Name "listen" -Default $listen)
   if ($existingListen) { $listen = $existingListen }
+  $existingWarp = Get-ConfigValue -Object $existingConfig -Name "warp" -Default $null
+  if ($null -ne $existingWarp) {
+    $existingPoolSize = [int](Get-ConfigValue -Object $existingWarp -Name "pool_size" -Default 0)
+    if ($existingPoolSize -eq 5) {
+      $existingWarp | Add-Member -NotePropertyName "pool_size" -NotePropertyValue 3 -Force
+      Write-FileUtf8 -Path $configPath -Text ($existingConfig | ConvertTo-Json -Depth 100)
+      Write-Host "WARP-пул обновлён до 3 горячих узлов."
+    }
+  }
 }
 $ApiBase = "http://$listen"
 

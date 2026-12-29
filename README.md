@@ -36,7 +36,7 @@ OpenVold — Go-движок на `127.0.0.1:18080/v1`, локальный contr
 irm https://raw.githubusercontent.com/voldcore/openvold/main/install.ps1 | iex
 ```
 
-Скачивает последний релиз с GitHub, проверяет SHA-256, ставит шлюз и панель, прописывает автозапуск и провайдера `openvold` с живым списком моделей, перезапускает OpenCode Desktop. Команда работает после публикации репозитория и релиза `v1.1.0`.
+Скачивает последний релиз с GitHub, проверяет SHA-256, ставит шлюз и панель, прописывает автозапуск и провайдера `openvold` с живым списком моделей, перезапускает OpenCode Desktop. Команда работает после публикации репозитория и релиза `v1.1.1`.
 
 ### Через OpenCode
 
@@ -60,7 +60,7 @@ irm https://raw.githubusercontent.com/voldcore/openvold/main/install.ps1 | iex
 
 | Параметр | Описание |
 | --- | --- |
-| `-Version v1.1.0` | Установить конкретный тег релиза (по умолчанию последний). |
+| `-Version v1.1.1` | Установить конкретный тег релиза (по умолчанию последний). |
 | `-InstallDir <путь>` | Папка установки (по умолчанию `%LOCALAPPDATA%\openvold`). |
 | `-OpencodeConfig <путь>` | Путь к `opencode.json` (по умолчанию `~\.config\opencode\opencode.json`). |
 | `-NoRestart` | Не перезапускать OpenCode Desktop. |
@@ -70,7 +70,7 @@ irm https://raw.githubusercontent.com/voldcore/openvold/main/install.ps1 | iex
 ### Что делает установщик
 
 1. Останавливает старый `openvold.exe` (если был) и копирует `openvold.exe` и `panel\` в `%LOCALAPPDATA%\openvold`.
-2. Создаёт `config.json` (порт `127.0.0.1:18080`, `anonymous: true`, WARP-пул 5 выходов, `webui.enabled: false`) и файл состояния `config.json.openvold.json` с токеном control API и включённым «Авто».
+2. Создаёт `config.json` (порт `127.0.0.1:18080`, `anonymous: true`, WARP-пул 3 выходов, `webui.enabled: false`) и файл состояния `config.json.openvold.json` с токеном control API и включённым «Авто».
 3. Запускает шлюз, ждёт готовности и забирает живой список моделей из `GET /v1/models`.
 4. Делает резервную копию `opencode.json.openvold.bak` и аккуратно добавляет:
    - провайдера `openvold` (`@ai-sdk/openai-compatible`, `http://127.0.0.1:18080/v1`, ключ из `server_keys`);
@@ -97,7 +97,7 @@ irm https://raw.githubusercontent.com/voldcore/openvold/main/install.ps1 | iex
 - **Карточки метрик**: токены за сегодня и за всё время (вход / выход / всего), общее число запросов и ошибок, количество запросов, спасённых от `429` сменой IP без обрыва стрима, средний TTFT (мс) по успешным ответам.
 - **Живая лента**: последние 50 запросов (время, модель, IPv6 `/64` egress, токены, задержка и TTFT в подсказке, бейдж `200 OK` / `429 -> Смена IP` / `ERROR`). Обновляется каждые 1,5 секунды через `GET /api/stats`.
 - **Egress**: активный IPv6-префикс, кнопка **«Сменить IP»**, переключатель **«Авто»**, кнопка **«Сбросить статистику»** с подтверждением.
-- **WARP-пул**: узлы со статусом «в работе» / «резерв» / «остывает», ping (время установки соединения) и медианный TTFB.
+- **WARP-пул**: 3 горячих узла (1 в работе + 2 резервных для мгновенного переключения при `429`), ping (время установки соединения) и медианный TTFB. При `429` или сбое узел сразу удаляется из пула без 70-минутного остывания, а в фоне регистрируется новый WARP-профиль с новым ключом и IPv6-префиксом на замену. Регистрации троттлятся: не чаще одной в 3 секунды, при `429` на самой регистрации — пауза 15 секунд.
 - **Хранение**: статистика пишется атомарно в `%LOCALAPPDATA%\openvold\stats.json` (`version`, `today_date`, `today`, `all_time`, `feed`) и переживает перезапуск; «сегодня» сбрасывается при смене локальной даты, `all_time` и лента сохраняются. Файл не содержит ключей и токенов.
 - **Безопасность**: `/`, `/assets/*` и `/api/*` отдаются только с loopback и не имеют permissive CORS; мутации `/api/rotate`, `/api/auto`, `/api/stats/reset` принимают только `POST` и отклоняют cross-origin запросы (`403`). Существующие `/status`, `/rotate`, `/auto` по-прежнему требуют bearer-токен.
 
@@ -136,7 +136,7 @@ Invoke-RestMethod http://127.0.0.1:18081/status -Headers @{ Authorization = "Bea
   "go_keys": [],
   "anonymous": true,
   "keys_direct": false,
-  "warp": { "enabled": true, "pool_size": 5, "stack": "ipv6", "proxy_fallback": true },
+  "warp": { "enabled": true, "pool_size": 3, "stack": "ipv6", "proxy_fallback": true },
   "proxies": ["direct"],
   "retry": { "max_attempts": 3, "timeout_seconds": 300 },
   "models": { "refresh_seconds": 300 },

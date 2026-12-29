@@ -13,15 +13,9 @@ import (
 	"time"
 )
 
-const DefaultPoolSize = 2
+const DefaultPoolSize = 3
 
-// egressCooldown keeps a public /64 (or IPv4 /32) that the upstream has
-// rejected out of the pool for this long. The free tier scopes its quota to
-// that block, so a new tunnel inside it would only repeat the same answer.
-const egressCooldown = 30 * time.Minute
-
-// refillRetryDelay spaces out a failed registration attempt. Successful
-// registrations run back to back in the background.
+// registrationRetryDelay spaces out a failed background refill attempt.
 const refillRetryDelay = 5 * time.Second
 
 // A pool can only hold as many exits as Cloudflare hands out distinct egress
@@ -108,6 +102,7 @@ type Pool struct {
 	next         int
 	acquires     uint64
 	lastSlowCull time.Time
+	retirements  uint64
 	reserved     map[string]bool
 	cooling      map[string]time.Time
 	changed      chan struct{}
@@ -159,7 +154,11 @@ type Snapshot struct {
 	Active  int
 	Standby int
 	Cooling int
-	Egress  []string
+	// Retirements counts exits removed from the active ring for any reason.
+	// A model probe compares this counter to notice that its request retired
+	// an exit, now that retired exits leave the pool immediately.
+	Retirements uint64
+	Egress      []string
 	// Prefix is the public quota-scope prefix (/64 for IPv6, /32 for IPv4) of
 	// the first active exit, or of the first cooling prefix when none is active.
 	Prefix string
@@ -168,9 +167,10 @@ type Snapshot struct {
 
 // Options configure a WARP pool.
 type Options struct {
-	// Size is the upper bound on exits. Half of it (at least one) is kept hot
-	// as a preload even while the pool is idle; beyond that the pool keeps as
-	// many exits hot as the current concurrency needs and never exceeds Size.
+	// PoolSize is the hot target: one exit carries traffic and the rest wait
+	// as standby so a 429 can switch immediately while a fresh profile is
+	// registered in the background. The pool has no fixed lifetime: every
+	// rejected exit is replaced on demand.
 	Size int
 	// Stack selects the address family inside the tunnel. An IPv6 stack makes
 	// the public egress an IPv6 address.
@@ -245,14 +245,10 @@ func newPool(ctx context.Context, log logger, size int, create func(context.Cont
 	if size <= 0 {
 		size = DefaultPoolSize
 	}
-	// Keep half of the ceiling warm (at least one) so a burst finds ready
-	// exits instead of paying for registrations while requests queue. The
-	// first exit is synchronous and gates readiness; the rest register in the
-	// background.
-	preload := size / 2
-	if preload < 1 {
-		preload = 1
-	}
+	// Every exit is kept hot: one carries traffic, the rest stay warm as
+	// immediate standbys for 429 replacement. The first exit is synchronous
+	// and gates readiness; the rest register in the background.
+	preload := size
 	// The caller's context bounds the synchronous first registration, not the
 	// pool: it is typically an initialization deadline that expires moments
 	// after NewWithOptions returns. Deriving the pool lifetime from it would
@@ -303,11 +299,9 @@ func newPool(ctx context.Context, log logger, size int, create func(context.Cont
 	return p, nil
 }
 
-// desiredLocked is the number of exits the pool should keep hot: one per
-// in-flight lease, one for every request waiting for an exit, plus a spare, so
-// a 429 can switch to a ready exit instead of waiting for a registration. The
-// preload floor keeps half the ceiling registered while the pool is idle.
-// Size is the upper bound; at idle a pool of two or more keeps one spare.
+// desiredLocked is the number of exits the pool keeps hot. The preload is the
+// whole pool size, so one exit works and the rest stay ready to replace a
+// rejected one without waiting for a registration.
 func (p *Pool) desiredLocked() int {
 	want := p.inflight + p.waiting + 1
 	if want < p.preload {
@@ -400,9 +394,10 @@ func (p *Pool) Report(lease *Lease, status int, body []byte) {
 	p.ReportWithRetryAfter(lease, status, body, 0)
 }
 
-// ReportWithRetryAfter is Report with the upstream's Retry-After hint. A hint
-// longer than egressCooldown keeps the rejected egress cooling for that long.
-func (p *Pool) ReportWithRetryAfter(lease *Lease, status int, body []byte, retryAfter time.Duration) {
+// ReportWithRetryAfter is Report with the upstream's Retry-After hint. The
+// rejected exit is replaced immediately and no longer parked for the hint:
+// the replacement registers a new profile while the remaining hot exits serve.
+func (p *Pool) ReportWithRetryAfter(lease *Lease, status int, body []byte, _ time.Duration) {
 	if lease == nil || lease.exit == nil {
 		return
 	}
@@ -410,7 +405,7 @@ func (p *Pool) ReportWithRetryAfter(lease *Lease, status int, body []byte, retry
 	if !rotate {
 		return
 	}
-	p.penalizeFor(lease.exit, reason, max(retryAfter, egressCooldown))
+	p.penalize(lease.exit, reason)
 }
 
 func (p *Pool) ObserveLatency(lease *Lease, d time.Duration) {
@@ -459,7 +454,7 @@ func (p *Pool) cullSlowExit() {
 	}
 	p.lastSlowCull = now
 	p.mu.Unlock()
-	p.penalizeFor(worst, fmt.Sprintf("slow TTFB median %dms vs best %dms", worstMed/int64(time.Millisecond), bestMed/int64(time.Millisecond)), egressCooldown)
+	p.penalize(worst, fmt.Sprintf("slow TTFB median %dms vs best %dms", worstMed/int64(time.Millisecond), bestMed/int64(time.Millisecond)))
 }
 
 func (p *Pool) ActiveLeases() []*Lease {
@@ -568,9 +563,12 @@ func (p *Pool) Rotate(ctx context.Context, reason string) (int, error) {
 		p.mu.Unlock()
 		return 0, ErrClosed
 	}
-	old := append([]*exit(nil), p.active...)
+	var target *exit
+	if len(p.active) > 0 {
+		target = p.active[0]
+	}
 	p.mu.Unlock()
-	if len(old) == 0 {
+	if target == nil {
 		p.startRefill()
 		for {
 			p.mu.Lock()
@@ -595,68 +593,62 @@ func (p *Pool) Rotate(ctx context.Context, reason string) (int, error) {
 	}
 	replacement, err := p.createExit(ctx)
 	if err != nil {
-		return len(old), err
-	}
-	oldSet := make(map[*exit]bool, len(old))
-	for _, item := range old {
-		oldSet[item] = true
+		return 0, err
 	}
 	p.mu.Lock()
 	if p.closed {
 		p.mu.Unlock()
 		p.releaseReservation(replacement)
 		replacement.close()
-		return len(old), ErrClosed
+		return 0, ErrClosed
 	}
-	var retired []*exit
-	kept := make([]*exit, 0, len(p.active)+1)
-	for _, item := range p.active {
-		if oldSet[item] {
-			if item.markPenalized() {
-				if key := item.egressKey(); key != "" {
-					p.cooling[key] = time.Now().Add(egressCooldown)
-					delete(p.reserved, key)
-				}
-				retired = append(retired, item)
+	targetIndex := p.activeIndexLocked(target)
+	placed := false
+	retired := make([]*exit, 0, 1)
+	if targetIndex >= 0 {
+		if target.markPenalized() {
+			if key := target.egressKey(); key != "" {
+				delete(p.reserved, key)
+				delete(p.cooling, key)
 			}
-			continue
 		}
-		kept = append(kept, item)
-	}
-	placed := len(kept) < p.size
-	if placed {
-		kept = append(kept, replacement)
-	}
-	p.active = kept
-	if p.next >= len(p.active) {
-		p.next = 0
+		retired = append(retired, target)
+		p.active[targetIndex] = replacement
+		p.next = targetIndex
+		p.retirements++
+		placed = true
+	} else if len(p.active) < p.size {
+		p.active = append(p.active, replacement)
+		placed = true
 	}
 	p.notifyLocked()
 	p.mu.Unlock()
 	if !placed {
 		p.releaseReservation(replacement)
 		replacement.close()
-	} else {
-		p.notifyActive(replacement)
+		p.startRefill()
+		return 0, nil
 	}
 	for _, item := range retired {
 		p.retireExit(item)
 	}
-	if p.logger != nil && (len(retired) > 0 || placed) {
+	p.notifyActive(replacement)
+	if p.logger != nil {
 		p.logger.Infof("OpenCode WARP rotated %d exit(s) to %s (%s)", len(retired), replacement.egress, reason)
 	}
 	p.startRefill()
-	return len(old), nil
+	return len(retired), nil
 }
 
 // Snapshot reports the pool's current capacity, the public egress address
 // of every active exit and the per-node ping and TTFB readings shown by the
-// dashboard. Cooling prefixes are listed as nodes with state "cooling". It
-// never exposes keys or device tokens.
+// dashboard. Retired exits leave the ring immediately, so live pools list only
+// hot nodes. Cooling prefixes from older state are still reported when present.
+// It never exposes keys or device tokens.
 func (p *Pool) Snapshot() Snapshot {
 	now := time.Now()
 	p.mu.Lock()
-	snapshot := Snapshot{Stack: string(p.stack), Size: p.size, Preload: p.preload, Active: len(p.active)}
+	snapshot := Snapshot{Stack: string(p.stack), Size: p.size, Preload: p.preload, Active: len(p.active), Retirements: p.retirements}
 	active := append([]*exit(nil), p.active...)
 	cooling := make([]Node, 0, len(p.cooling))
 	for key, until := range p.cooling {
@@ -702,10 +694,10 @@ func (p *Pool) Snapshot() Snapshot {
 }
 
 func (p *Pool) penalize(bad *exit, reason string) {
-	p.penalizeFor(bad, reason, egressCooldown)
+	p.penalizeFor(bad, reason)
 }
 
-func (p *Pool) penalizeFor(bad *exit, reason string, cooldown time.Duration) {
+func (p *Pool) penalizeFor(bad *exit, reason string) {
 	p.mu.Lock()
 	if p.closed {
 		p.mu.Unlock()
@@ -721,10 +713,11 @@ func (p *Pool) penalizeFor(bad *exit, reason string, cooldown time.Duration) {
 		return
 	}
 	if key := bad.egressKey(); key != "" {
-		p.cooling[key] = time.Now().Add(cooldown)
 		delete(p.reserved, key)
+		delete(p.cooling, key)
 	}
 	p.active = append(p.active[:index], p.active[index+1:]...)
+	p.retirements++
 	if p.next >= len(p.active) {
 		p.next = 0
 	}
@@ -794,16 +787,15 @@ func (p *Pool) replace(old *exit, reason string) {
 	}
 	p.notifyLocked()
 	p.mu.Unlock()
+	p.retireExit(old)
 	if !placed {
 		p.releaseReservation(replacement)
 		replacement.close()
-		p.retireExit(old)
 		return
 	}
 	if p.logger != nil {
 		p.logger.Infof("OpenCode WARP egress %s replaced by %s at %s (%s)", old.id, replacement.id, replacement.egress, reason)
 	}
-	p.retireExit(old)
 	p.notifyActive(replacement)
 	p.startRefill()
 }
